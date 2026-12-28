@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/screen_bg</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+
+    <color name="screen_bg">#FF121216</color>
+    <color name="accent">#FF8B85FF</color>
+    <color name="card_bg">#FF1E1E24</color>
+</resources>

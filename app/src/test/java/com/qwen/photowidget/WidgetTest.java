@@ -1,0 +1,314 @@
+package com.qwen.photowidget;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.app.Activity;
+import android.appwidget.AppWidgetManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowAppWidgetManager;
+import org.robolectric.shadows.ShadowContentResolver;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+
+/**
+ * Runs the real widget code on the JVM: real layout inflation, real RemoteViews,
+ * real PNG encode/decode, real picker activity lifecycle.
+ */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34)
+public class WidgetTest {
+
+    private Context context;
+    private AppWidgetManager manager;
+    private ShadowAppWidgetManager shadowManager;
+
+    @Before
+    public void setUp() {
+        context = RuntimeEnvironment.getApplication();
+        manager = AppWidgetManager.getInstance(context);
+        shadowManager = shadowOf(manager);
+    }
+
+    // ---------- helpers ----------
+
+    /** A picture with a fully transparent border and an opaque middle, w x h. */
+    private static Bitmap transparentPicture(int width, int height) {
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        int border = Math.max(1, Math.min(width, height) / 10);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                boolean inside = x >= border && x < width - border
+                        && y >= border && y < height - border;
+                bitmap.setPixel(x, y, inside ? Color.rgb(220, 40, 90) : Color.TRANSPARENT);
+            }
+        }
+        return bitmap;
+    }
+
+    private File writePng(Bitmap bitmap, String name) throws Exception {
+        File file = new File(context.getFilesDir(), name);
+        FileOutputStream out = new FileOutputStream(file);
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
+        out.close();
+        return file;
+    }
+
+    private ImageView widgetImageView(int id) {
+        View root = shadowManager.getViewFor(id);
+        assertNotNull("widget view was not inflated", root);
+        ImageView image = root.findViewById(R.id.widget_image);
+        assertNotNull(image);
+        return image;
+    }
+
+    private static Bitmap renderedBitmap(ImageView view) {
+        Drawable drawable = view.getDrawable();
+        assertNotNull("no image rendered into the widget", drawable);
+        assertTrue("expected a bitmap, got " + drawable,
+                drawable instanceof android.graphics.drawable.BitmapDrawable);
+        return ((android.graphics.drawable.BitmapDrawable) drawable).getBitmap();
+    }
+
+    // ---------- tests ----------
+
+    @Test
+    public void widgetLayout_isTransparent_fitsCenter_andNotClickable() {
+        int id = shadowManager.createWidget(PngWidgetProvider.class, R.layout.widget_image);
+        View root = shadowManager.getViewFor(id);
+        ImageView image = widgetImageView(id);
+
+        assertEquals(ImageView.ScaleType.FIT_CENTER, image.getScaleType());
+        assertFalse("image must not stretch", image.getAdjustViewBounds());
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, image.getLayoutParams().width);
+        assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, image.getLayoutParams().height);
+
+        // fully transparent widget background
+        Drawable background = root.getBackground();
+        if (background instanceof ColorDrawable) {
+            assertEquals(0, Color.alpha(((ColorDrawable) background).getColor()));
+        }
+        assertNull("ImageView must have no background", image.getBackground());
+
+        // user asked for a purely decorative widget: tapping does nothing
+        assertFalse(root.isClickable());
+        assertFalse(image.isClickable());
+        assertFalse(root.hasOnClickListeners());
+        assertFalse(image.hasOnClickListeners());
+    }
+
+    @Test
+    public void pickedPng_isRenderedWithAlphaAndOriginalAspectRatio() {
+        int id = shadowManager.createWidget(PngWidgetProvider.class, R.layout.widget_image);
+        Bitmap picture = transparentPicture(600, 300); // 2:1
+        assertTrue(WidgetStore.save(context, id, picture));
+
+        WidgetRenderer.render(context, manager, id);
+
+        Bitmap rendered = renderedBitmap(widgetImageView(id));
+        assertTrue("alpha channel must survive", rendered.hasAlpha());
+        assertEquals("transparent corner must stay transparent",
+                0, Color.alpha(rendered.getPixel(0, 0)));
+        assertEquals("opaque centre must stay opaque",
+                255, Color.alpha(rendered.getPixel(rendered.getWidth() / 2, rendered.getHeight() / 2)));
+        assertEquals(2.0f, rendered.getWidth() / (float) rendered.getHeight(), 0.02f);
+    }
+
+    @Test
+    public void resizing_keepsAspectRatio_andAlwaysFitsWholeImage() {
+        int id = shadowManager.createWidget(PngWidgetProvider.class, R.layout.widget_image);
+        WidgetStore.save(context, id, transparentPicture(800, 400));
+
+        int[][] boxes = {{40, 400}, {400, 40}, {120, 120}, {300, 220}, {600, 90}};
+        for (int[] box : boxes) {
+            Bundle options = new Bundle();
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, box[0]);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, box[0]);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, box[1]);
+            options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, box[1]);
+            manager.updateAppWidgetOptions(id, options);
+            new PngWidgetProvider().onAppWidgetOptionsChanged(context, manager, id, options);
+
+            Bitmap rendered = renderedBitmap(widgetImageView(id));
+            assertEquals("aspect ratio changed for box " + box[0] + "x" + box[1],
+                    2.0f, rendered.getWidth() / (float) rendered.getHeight(), 0.02f);
+        }
+    }
+
+    @Test
+    public void scaleToFit_fitsInsideBox_withoutCroppingOrUpscaling() {
+        Bitmap landscape = Bitmap.createBitmap(1000, 500, Bitmap.Config.ARGB_8888);
+        Bitmap fitted = WidgetRenderer.scaleToFit(landscape, 200, 200);
+        assertEquals(200, fitted.getWidth());
+        assertEquals(100, fitted.getHeight());
+
+        Bitmap portrait = Bitmap.createBitmap(500, 1000, Bitmap.Config.ARGB_8888);
+        fitted = WidgetRenderer.scaleToFit(portrait, 200, 200);
+        assertEquals(100, fitted.getWidth());
+        assertEquals(200, fitted.getHeight());
+
+        Bitmap exact = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888);
+        fitted = WidgetRenderer.scaleToFit(exact, 400, 300);
+        assertEquals(400, fitted.getWidth());
+        assertEquals(300, fitted.getHeight());
+
+        Bitmap small = Bitmap.createBitmap(80, 40, Bitmap.Config.ARGB_8888);
+        assertSame("must never upscale", small, WidgetRenderer.scaleToFit(small, 500, 500));
+    }
+
+    @Test
+    public void droppingWidget_opensGalleryImmediately_filteredToTransparentFormats() {
+        Intent launch = new Intent(context, WidgetConfigureActivity.class)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 11);
+        ActivityController<WidgetConfigureActivity> controller =
+                Robolectric.buildActivity(WidgetConfigureActivity.class, launch).setup();
+
+        Intent picker = shadowOf(controller.get()).getNextStartedActivityForResult().intent;
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.getAction());
+        assertTrue(picker.hasCategory(Intent.CATEGORY_OPENABLE));
+        String[] types = picker.getStringArrayExtra(Intent.EXTRA_MIME_TYPES);
+        assertNotNull(types);
+        boolean png = false;
+        for (String type : types) {
+            if ("image/png".equals(type)) png = true;
+        }
+        assertTrue("picker must offer PNG files", png);
+    }
+
+    @Test
+    public void pickingImage_storesIt_paintsWidget_andReturnsResultOk() throws Exception {
+        int widgetId = shadowManager.createWidget(PngWidgetProvider.class, R.layout.widget_image);
+        final File png = writePng(transparentPicture(600, 300), "picked.png");
+        Uri uri = Uri.parse("content://test/picked.png");
+        ShadowContentResolver resolverShadow = shadowOf(context.getContentResolver());
+        resolverShadow.registerInputStreamSupplier(uri, () -> {
+            try {
+                return new FileInputStream(png);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+
+        Intent launch = new Intent(context, WidgetConfigureActivity.class)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+        ActivityController<WidgetConfigureActivity> controller =
+                Robolectric.buildActivity(WidgetConfigureActivity.class, launch).setup();
+        shadowOf(controller.get()).getNextStartedActivityForResult(); // consume picker launch
+
+        controller.get().onActivityResult(WidgetConfigureActivity.REQUEST_PICK, Activity.RESULT_OK,
+                new Intent().setData(uri));
+
+        for (int i = 0; i < 400 && !controller.get().isFinishing(); i++) {
+            shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(10);
+        }
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertTrue("activity should finish after a successful pick", controller.get().isFinishing());
+        assertEquals(Activity.RESULT_OK, shadowOf(controller.get()).getResultCode());
+        assertTrue("image must be stored privately for reboots", WidgetStore.hasImage(context, widgetId));
+
+        Bitmap stored = WidgetStore.load(context, widgetId);
+        assertNotNull(stored);
+        assertEquals(600, stored.getWidth());
+        assertEquals(300, stored.getHeight());
+        assertTrue(stored.hasAlpha());
+        assertEquals(0, Color.alpha(stored.getPixel(0, 0)));
+
+        // and the widget itself now shows that picture
+        WidgetRenderer.render(context, manager, widgetId);
+        assertNotNull(renderedBitmap(widgetImageView(widgetId)));
+    }
+
+    @Test
+    public void cancellingPicker_onFirstPlacement_removesWidget() {
+        Intent launch = new Intent(context, WidgetConfigureActivity.class)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 13);
+        ActivityController<WidgetConfigureActivity> controller =
+                Robolectric.buildActivity(WidgetConfigureActivity.class, launch).setup();
+        shadowOf(controller.get()).getNextStartedActivityForResult();
+
+        controller.get().onActivityResult(WidgetConfigureActivity.REQUEST_PICK,
+                Activity.RESULT_CANCELED, null);
+        shadowOf(Looper.getMainLooper()).idle();
+
+        assertTrue(controller.get().isFinishing());
+        assertEquals(Activity.RESULT_CANCELED, shadowOf(controller.get()).getResultCode());
+        assertFalse(WidgetStore.hasImage(context, 13));
+    }
+
+    @Test
+    public void deletingWidget_removesItsStoredImage() {
+        int id = 21;
+        WidgetStore.save(context, id, transparentPicture(100, 100));
+        assertTrue(WidgetStore.hasImage(context, id));
+        new PngWidgetProvider().onDeleted(context, new int[]{id});
+        assertFalse(WidgetStore.hasImage(context, id));
+        assertFalse(WidgetStore.imageFile(context, id).exists());
+    }
+
+    @Test
+    public void eachWidgetInstance_keepsItsOwnPicture() {
+        WidgetStore.save(context, 31, transparentPicture(400, 100));
+        WidgetStore.save(context, 32, transparentPicture(100, 400));
+        Bitmap a = WidgetStore.load(context, 31);
+        Bitmap b = WidgetStore.load(context, 32);
+        assertEquals(4.0f, a.getWidth() / (float) a.getHeight(), 0.01f);
+        assertEquals(0.25f, b.getWidth() / (float) b.getHeight(), 0.01f);
+    }
+
+    @Test
+    public void veryLargePicture_isSubsampled_butStillFitsAndKeepsRatio() {
+        int id = shadowManager.createWidget(PngWidgetProvider.class, R.layout.widget_image);
+        WidgetStore.save(context, id, transparentPicture(2400, 1200));
+
+        Bundle options = new Bundle();
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 90);
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 90);
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 90);
+        options.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 90);
+        manager.updateAppWidgetOptions(id, options);
+        new PngWidgetProvider().onAppWidgetOptionsChanged(context, manager, id, options);
+
+        Bitmap rendered = renderedBitmap(widgetImageView(id));
+        assertEquals(2.0f, rendered.getWidth() / (float) rendered.getHeight(), 0.03f);
+        assertTrue("rendered bitmap should stay small: " + rendered.getWidth(),
+                rendered.getWidth() <= 400 && rendered.getHeight() <= 400);
+        assertEquals(0, Color.alpha(rendered.getPixel(0, 0)));
+    }
+
+    @Test
+    public void appScreen_opensWithoutCrashing() {
+        ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup();
+        assertNotNull(controller.get().findViewById(R.id.btn_add));
+        assertEquals(View.VISIBLE, controller.get().findViewById(R.id.txt_empty).getVisibility());
+    }
+}
