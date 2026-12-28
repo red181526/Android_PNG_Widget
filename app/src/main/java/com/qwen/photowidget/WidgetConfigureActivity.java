@@ -13,7 +13,9 @@ import android.widget.Toast;
 
 /**
  * Invisible activity that the launcher starts as soon as the widget is dropped.
- * It immediately opens the system picker, stores the chosen PNG and paints the widget.
+ * On first placement it immediately opens the system picker, stores the chosen PNG
+ * and paints the widget. On reconfigure (long-press -> Edit) it hands over to
+ * {@link EditorActivity} instead.
  *
  * Cancelling the picker on first placement returns RESULT_CANCELED, which tells the
  * launcher to remove the half-added widget (standard Android widget behaviour).
@@ -47,6 +49,18 @@ public class WidgetConfigureActivity extends Activity {
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId));
 
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            finish();
+            return;
+        }
+
+        // Long-press -> Edit (reconfigure) on a widget that already has a picture:
+        // open the editor page instead of the bare file picker. The launcher gets
+        // RESULT_OK right away so the widget stays on the home screen.
+        if (WidgetStore.hasImage(this, appWidgetId)) {
+            setResult(RESULT_OK, new Intent()
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId));
+            startActivity(new Intent(this, EditorActivity.class)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId));
             finish();
             return;
         }

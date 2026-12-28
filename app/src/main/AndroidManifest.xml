@@ -32,6 +32,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Long-press -> Edit on the widget lands here: preview, recolor, fill, save. -->
+        <activity
+            android:name=".EditorActivity"
+            android:exported="false"
+            android:label="@string/editor_title"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
+
         <receiver
             android:name=".PngWidgetProvider"
             android:exported="true"

@@ -31,6 +31,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowAppWidgetManager;
 import org.robolectric.shadows.ShadowContentResolver;
 
@@ -44,6 +45,7 @@ import java.io.FileOutputStream;
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class WidgetTest {
 
     private Context context;
@@ -310,5 +312,85 @@ public class WidgetTest {
                 Robolectric.buildActivity(MainActivity.class).setup();
         assertNotNull(controller.get().findViewById(R.id.btn_add));
         assertEquals(View.VISIBLE, controller.get().findViewById(R.id.txt_empty).getVisibility());
+    }
+
+    // ---------- editor ----------
+
+    @Test
+    public void longPressEdit_onStoredWidget_opensEditorInsteadOfPicker() {
+        int id = 55;
+        WidgetStore.save(context, id, transparentPicture(100, 100));
+
+        Intent launch = new Intent(context, WidgetConfigureActivity.class)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        ActivityController<WidgetConfigureActivity> controller =
+                Robolectric.buildActivity(WidgetConfigureActivity.class, launch).setup();
+
+        Intent editor = shadowOf(controller.get()).getNextStartedActivity();
+        assertNotNull("reconfigure must launch the editor", editor);
+        assertNotNull(editor.getComponent());
+        assertEquals(EditorActivity.class.getName(), editor.getComponent().getClassName());
+        assertEquals(id, editor.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1));
+        assertTrue(controller.get().isFinishing());
+        assertEquals("widget must stay on the home screen",
+                Activity.RESULT_OK, shadowOf(controller.get()).getResultCode());
+    }
+
+    @Test
+    public void editorScreen_showsStoredPicture_andReadyToSave() {
+        int id = 56;
+        WidgetStore.save(context, id, transparentPicture(120, 80));
+
+        Intent launch = new Intent(context, EditorActivity.class)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        ActivityController<EditorActivity> controller =
+                Robolectric.buildActivity(EditorActivity.class, launch).setup();
+
+        ImageView preview = controller.get().findViewById(R.id.editor_preview);
+        assertNotNull("editor must preview the stored PNG", preview.getDrawable());
+        assertEquals(View.GONE, controller.get().findViewById(R.id.editor_empty).getVisibility());
+        assertTrue(controller.get().findViewById(R.id.btn_save).isEnabled());
+        assertTrue(controller.get().findViewById(R.id.btn_export).isEnabled());
+        assertFalse("nothing to undo yet", controller.get().findViewById(R.id.btn_undo).isEnabled());
+    }
+
+    @Test
+    public void editor_applyFill_thenSave_keepsAlpha_andUpdatesWidget() throws Exception {
+        int id = shadowManager.createWidget(PngWidgetProvider.class, R.layout.widget_image);
+        WidgetStore.save(context, id, transparentPicture(120, 80));
+
+        Intent launch = new Intent(context, EditorActivity.class)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        ActivityController<EditorActivity> controller =
+                Robolectric.buildActivity(EditorActivity.class, launch).setup();
+        EditorActivity editor = controller.get();
+
+        View applyFill = editor.findViewById(R.id.btn_apply_fill);
+        applyFill.performClick();
+        View undo = editor.findViewById(R.id.btn_undo);
+        for (int i = 0; i < 400 && !undo.isEnabled(); i++) {
+            shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(10);
+        }
+        assertTrue("fill must commit and enable undo", undo.isEnabled());
+
+        View save = editor.findViewById(R.id.btn_save);
+        save.performClick();
+        for (int i = 0; i < 400 && !save.isEnabled(); i++) {
+            shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(10);
+        }
+        shadowOf(Looper.getMainLooper()).idle();
+
+        Bitmap stored = WidgetStore.load(context, id);
+        assertNotNull(stored);
+        assertEquals("transparent border must stay transparent",
+                0, Color.alpha(stored.getPixel(0, 0)));
+        int centre = stored.getPixel(stored.getWidth() / 2, stored.getHeight() / 2);
+        assertEquals("visible part must be filled with the chosen color",
+                0xFF4F46E5, centre);
+
+        WidgetRenderer.render(context, manager, id);
+        assertNotNull(renderedBitmap(widgetImageView(id)));
     }
 }

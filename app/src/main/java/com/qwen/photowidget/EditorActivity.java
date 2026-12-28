@@ -1,0 +1,867 @@
+package com.qwen.photowidget;
+
+import android.app.Activity;
+import android.appwidget.AppWidgetManager;
+import android.content.ActivityNotFoundException;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Shader;
+import android.graphics.drawable.BitmapDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Log;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
+import android.widget.ImageView;
+import android.widget.ProgressBar;
+import android.widget.RadioGroup;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.OutputStream;
+import java.util.ArrayDeque;
+import java.util.Locale;
+
+/**
+ * The PNG editor opened by long-press -> Edit on the widget (and by the app's Edit button).
+ *
+ * - Live preview on a checkerboard so transparency is visible.
+ * - Hue / saturation / invert previewed with a ColorFilter, baked in on Apply.
+ * - Replace one color with another (red -> green, black -> white, ...) with a tolerance.
+ * - Fill with one color or a linear gradient, keeping the alpha channel untouched.
+ * - Open a new file, save back to the widget's private store, export to Downloads.
+ *
+ * Every edit produces a new bitmap; the previous one goes on a small undo stack.
+ */
+public class EditorActivity extends Activity {
+
+    private static final String TAG = "PngWidget";
+    private static final int MAX_UNDO = 6;
+    private static final String STATE_PICKER_LAUNCHED = "editor_picker_launched";
+    static final int REQUEST_OPEN = 4301;
+    static final int REQUEST_EXPORT = 4302;
+
+    private int appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID;
+
+    /** The picture as loaded/opened; Reset returns to it. Never mutated. */
+    private Bitmap original;
+    /** The currently committed picture; the preview shows it plus the pending ColorFilter. */
+    private Bitmap base;
+    private final ArrayDeque<Bitmap> undo = new ArrayDeque<>();
+    private boolean busy = false;
+    private boolean pickerLaunched = false;
+    private Bitmap pendingExport;
+
+    private int fromColor = Color.RED;
+    private int toColor = Color.GREEN;
+    private int fillA = 0xFF4F46E5;
+    private int fillB = 0xFF22D3EE;
+
+    private ImageView preview;
+    private TextView emptyLabel;
+    private ProgressBar progress;
+    private SeekBar hueBar, satBar, toleranceBar, angleBar;
+    private TextView hueValue, satValue, toleranceValue, angleValue;
+    private CheckBox invertCheck, pickCheck;
+    private RadioGroup fillMode;
+    private Button fromSwatch, toSwatch, fillASwatch, fillBSwatch;
+    private Button undoBtn, resetBtn, applyAdjustBtn, resetAdjustBtn,
+            applyReplaceBtn, applyFillBtn, openBtn, saveBtn, exportBtn;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_editor);
+
+        appWidgetId = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,
+                AppWidgetManager.INVALID_APPWIDGET_ID);
+        ((TextView) findViewById(R.id.editor_title)).setText(
+                getString(R.string.editor_title) + " · " + getString(R.string.widget_instance, appWidgetId));
+
+        preview = findViewById(R.id.editor_preview);
+        emptyLabel = findViewById(R.id.editor_empty);
+        progress = findViewById(R.id.editor_progress);
+        hueBar = findViewById(R.id.seek_hue);
+        satBar = findViewById(R.id.seek_sat);
+        toleranceBar = findViewById(R.id.seek_tolerance);
+        angleBar = findViewById(R.id.seek_angle);
+        hueValue = findViewById(R.id.val_hue);
+        satValue = findViewById(R.id.val_sat);
+        toleranceValue = findViewById(R.id.val_tolerance);
+        angleValue = findViewById(R.id.val_angle);
+        invertCheck = findViewById(R.id.chk_invert);
+        pickCheck = findViewById(R.id.chk_pick_from_image);
+        fillMode = findViewById(R.id.fill_mode);
+        fromSwatch = findViewById(R.id.btn_from_color);
+        toSwatch = findViewById(R.id.btn_to_color);
+        fillASwatch = findViewById(R.id.btn_fill_a);
+        fillBSwatch = findViewById(R.id.btn_fill_b);
+        undoBtn = findViewById(R.id.btn_undo);
+        resetBtn = findViewById(R.id.btn_reset);
+        applyAdjustBtn = findViewById(R.id.btn_apply_adjust);
+        resetAdjustBtn = findViewById(R.id.btn_reset_adjust);
+        applyReplaceBtn = findViewById(R.id.btn_apply_replace);
+        applyFillBtn = findViewById(R.id.btn_apply_fill);
+        openBtn = findViewById(R.id.btn_open);
+        saveBtn = findViewById(R.id.btn_save);
+        exportBtn = findViewById(R.id.btn_export);
+
+        findViewById(R.id.preview_frame).setBackground(checkerboard());
+        wireControls();
+
+        original = base = WidgetStore.load(this, appWidgetId);
+        resetAdjustControls();
+        updatePreview();
+
+        if (savedInstanceState != null) {
+            pickerLaunched = savedInstanceState.getBoolean(STATE_PICKER_LAUNCHED, false);
+        }
+        if (base == null && !pickerLaunched) {
+            pickerLaunched = true;
+            openPicker();
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_PICKER_LAUNCHED, pickerLaunched);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (isFinishing()) {
+            clearUndo();
+            if (base != null && base != original) {
+                base.recycle();
+            }
+            if (original != null) {
+                original.recycle();
+            }
+            if (pendingExport != null) {
+                pendingExport.recycle();
+                pendingExport = null;
+            }
+        }
+        super.onDestroy();
+    }
+
+    // ------------------------------------------------------------------ wiring
+
+    private void wireControls() {
+        SeekBar.OnSeekBarChangeListener adjustListener = new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                updateAdjustLabels();
+                applyPreviewFilter();
+                updateButtons();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+            }
+        };
+        hueBar.setOnSeekBarChangeListener(adjustListener);
+        satBar.setOnSeekBarChangeListener(adjustListener);
+        invertCheck.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                applyPreviewFilter();
+                updateButtons();
+            }
+        });
+
+        toleranceBar.setOnSeekBarChangeListener(new SimpleSeekListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                toleranceValue.setText(String.valueOf(progress));
+            }
+        });
+        angleBar.setOnSeekBarChangeListener(new SimpleSeekListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                angleValue.setText(progress + "°");
+            }
+        });
+
+        fromSwatch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ColorPickerDialog.show(EditorActivity.this, fromColor, new ColorPickerDialog.OnColorPicked() {
+                    @Override
+                    public void onColorPicked(int color) {
+                        fromColor = color;
+                        updateSwatches();
+                    }
+                });
+            }
+        });
+        toSwatch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ColorPickerDialog.show(EditorActivity.this, toColor, new ColorPickerDialog.OnColorPicked() {
+                    @Override
+                    public void onColorPicked(int color) {
+                        toColor = color;
+                        updateSwatches();
+                    }
+                });
+            }
+        });
+        fillASwatch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ColorPickerDialog.show(EditorActivity.this, fillA, new ColorPickerDialog.OnColorPicked() {
+                    @Override
+                    public void onColorPicked(int color) {
+                        fillA = color;
+                        updateSwatches();
+                    }
+                });
+            }
+        });
+        fillBSwatch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ColorPickerDialog.show(EditorActivity.this, fillB, new ColorPickerDialog.OnColorPicked() {
+                    @Override
+                    public void onColorPicked(int color) {
+                        fillB = color;
+                        updateSwatches();
+                    }
+                });
+            }
+        });
+
+        fillMode.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                boolean gradient = isGradientMode();
+                fillBSwatch.setEnabled(gradient);
+                angleBar.setEnabled(gradient);
+            }
+        });
+
+        preview.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                if (!pickCheck.isChecked() || base == null
+                        || event.getActionMasked() != MotionEvent.ACTION_UP) {
+                    return false;
+                }
+                pickColorAt(event.getX(), event.getY());
+                return true;
+            }
+        });
+
+        applyAdjustBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final float hue = hue();
+                final float sat = saturation();
+                final boolean inv = invertCheck.isChecked();
+                final Bitmap src = base;
+                runBitmapOp(new BitmapOp() {
+                    @Override
+                    public Bitmap run() {
+                        return PngEditor.adjust(src, hue, sat, inv);
+                    }
+                }, new OpDone() {
+                    @Override
+                    public void accept(Bitmap result) {
+                        if (result != null) {
+                            commit(result);
+                            resetAdjustControls();
+                        }
+                    }
+                });
+            }
+        });
+        resetAdjustBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                resetAdjustControls();
+            }
+        });
+
+        applyReplaceBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final Bitmap src = base;
+                final int from = fromColor, to = toColor, tol = toleranceBar.getProgress();
+                runBitmapOp(new BitmapOp() {
+                    @Override
+                    public Bitmap run() {
+                        return PngEditor.replaceColor(src, from, to, tol);
+                    }
+                }, COMMIT);
+            }
+        });
+
+        applyFillBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final Bitmap src = base;
+                final boolean gradient = isGradientMode();
+                final int a = fillA, b = fillB;
+                final float angle = angleBar.getProgress();
+                runBitmapOp(new BitmapOp() {
+                    @Override
+                    public Bitmap run() {
+                        return gradient ? PngEditor.fillGradient(src, a, b, angle)
+                                : PngEditor.fillColor(src, a);
+                    }
+                }, COMMIT);
+            }
+        });
+
+        undoBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                undo();
+            }
+        });
+        resetBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                resetToOriginal();
+            }
+        });
+        openBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openPicker();
+            }
+        });
+        saveBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                saveToWidget();
+            }
+        });
+        exportBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exportPng();
+            }
+        });
+
+        updateSwatches();
+        fillBSwatch.setEnabled(isGradientMode());
+        angleBar.setEnabled(isGradientMode());
+        toleranceValue.setText(String.valueOf(toleranceBar.getProgress()));
+        angleValue.setText(angleBar.getProgress() + "°");
+    }
+
+    private abstract static class SimpleSeekListener implements SeekBar.OnSeekBarChangeListener {
+        @Override
+        public void onStartTrackingTouch(SeekBar seekBar) {
+        }
+
+        @Override
+        public void onStopTrackingTouch(SeekBar seekBar) {
+        }
+    }
+
+    // ------------------------------------------------------------------ preview state
+
+    private float hue() {
+        return hueBar.getProgress() - 180;
+    }
+
+    private float saturation() {
+        return satBar.getProgress() / 100f;
+    }
+
+    private boolean isGradientMode() {
+        return fillMode.getCheckedRadioButtonId() == R.id.radio_gradient;
+    }
+
+    private boolean hasPendingAdjust() {
+        return hue() != 0 || saturation() != 1f || invertCheck.isChecked();
+    }
+
+    private void resetAdjustControls() {
+        hueBar.setProgress(180);
+        satBar.setProgress(100);
+        invertCheck.setChecked(false);
+        updateAdjustLabels();
+        applyPreviewFilter();
+        updateButtons();
+    }
+
+    private void updateAdjustLabels() {
+        hueValue.setText(String.format(Locale.US, "%+d°", (int) hue()));
+        satValue.setText(satBar.getProgress() + "%");
+    }
+
+    private void applyPreviewFilter() {
+        if (hasPendingAdjust()) {
+            preview.setColorFilter(new ColorMatrixColorFilter(
+                    PngEditor.matrix(hue(), saturation(), invertCheck.isChecked())));
+        } else {
+            preview.clearColorFilter();
+        }
+    }
+
+    private void updatePreview() {
+        preview.setImageBitmap(base);
+        emptyLabel.setVisibility(base == null ? View.VISIBLE : View.GONE);
+        applyPreviewFilter();
+        updateButtons();
+    }
+
+    private void updateSwatches() {
+        styleSwatch(fromSwatch, fromColor, getString(R.string.from_color));
+        styleSwatch(toSwatch, toColor, getString(R.string.to_color));
+        styleSwatch(fillASwatch, fillA, getString(R.string.color_a));
+        styleSwatch(fillBSwatch, fillB, getString(R.string.color_b));
+    }
+
+    private static void styleSwatch(Button button, int color, String label) {
+        button.setBackgroundColor(color);
+        button.setText(label + "  #" + String.format(Locale.US, "%06X", 0xFFFFFF & color));
+        float luminance = (0.299f * Color.red(color) + 0.587f * Color.green(color)
+                + 0.114f * Color.blue(color)) / 255f;
+        button.setTextColor(luminance > 0.55f ? Color.BLACK : Color.WHITE);
+    }
+
+    /** Tile shown behind the picture so transparent areas are unmistakable. */
+    private BitmapDrawable checkerboard() {
+        int cell = Math.round(getResources().getDisplayMetrics().density * 10);
+        Bitmap tile = Bitmap.createBitmap(cell * 2, cell * 2, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(tile);
+        Paint light = new Paint();
+        light.setColor(0xFFFFFFFF);
+        Paint dark = new Paint();
+        dark.setColor(0xFFD8D8DC);
+        canvas.drawRect(0, 0, cell * 2, cell * 2, light);
+        canvas.drawRect(0, 0, cell, cell, dark);
+        canvas.drawRect(cell, cell, cell * 2, cell * 2, dark);
+        BitmapDrawable drawable = new BitmapDrawable(getResources(), tile);
+        drawable.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        return drawable;
+    }
+
+    private void pickColorAt(float viewX, float viewY) {
+        Matrix inverse = new Matrix();
+        if (!preview.getImageMatrix().invert(inverse)) {
+            return;
+        }
+        float[] point = {viewX, viewY};
+        inverse.mapPoints(point);
+        int x = (int) point[0];
+        int y = (int) point[1];
+        if (x < 0 || y < 0 || x >= base.getWidth() || y >= base.getHeight()) {
+            return;
+        }
+        int pixel = base.getPixel(x, y);
+        if ((pixel >>> 24) == 0) {
+            Toast.makeText(this, R.string.picked_color_transparent, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        fromColor = pixel | 0xFF000000;
+        pickCheck.setChecked(false);
+        updateSwatches();
+    }
+
+    // ------------------------------------------------------------------ bitmap plumbing
+
+    private interface BitmapOp {
+        Bitmap run();
+    }
+
+    private interface OpDone {
+        void accept(Bitmap result);
+    }
+
+    private final OpDone COMMIT = new OpDone() {
+        @Override
+        public void accept(Bitmap result) {
+            if (result != null) {
+                commit(result);
+            }
+        }
+    };
+
+    private void runBitmapOp(final BitmapOp op, final OpDone done) {
+        if (busy || base == null) {
+            return;
+        }
+        setBusy(true);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                Bitmap result = null;
+                try {
+                    result = op.run();
+                } catch (Throwable t) {
+                    Log.e(TAG, "Edit operation failed", t);
+                }
+                final Bitmap out = result;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        setBusy(false);
+                        if (!isFinishing()) {
+                            done.accept(out);
+                        } else if (out != null) {
+                            out.recycle();
+                        }
+                    }
+                });
+            }
+        }, "png-editor-op").start();
+    }
+
+    private void setBusy(boolean value) {
+        busy = value;
+        progress.setVisibility(value ? View.VISIBLE : View.GONE);
+        updateButtons();
+    }
+
+    private void updateButtons() {
+        boolean hasImage = base != null;
+        undoBtn.setEnabled(!busy && !undo.isEmpty());
+        resetBtn.setEnabled(!busy && (base != original || hasPendingAdjust()));
+        applyAdjustBtn.setEnabled(!busy && hasImage && hasPendingAdjust());
+        resetAdjustBtn.setEnabled(!busy && hasPendingAdjust());
+        applyReplaceBtn.setEnabled(!busy && hasImage);
+        applyFillBtn.setEnabled(!busy && hasImage);
+        openBtn.setEnabled(!busy);
+        saveBtn.setEnabled(!busy && hasImage && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID);
+        exportBtn.setEnabled(!busy && hasImage);
+    }
+
+    private void commit(Bitmap result) {
+        if (base != null) {
+            undo.addFirst(base);
+            while (undo.size() > MAX_UNDO) {
+                Bitmap evicted = undo.removeLast();
+                if (evicted != original && evicted != result) {
+                    evicted.recycle();
+                }
+            }
+        }
+        base = result;
+        updatePreview();
+    }
+
+    private void undo() {
+        if (busy || undo.isEmpty()) {
+            return;
+        }
+        Bitmap previous = undo.removeFirst();
+        if (base != previous && base != original) {
+            base.recycle();
+        }
+        base = previous;
+        updatePreview();
+    }
+
+    private void resetToOriginal() {
+        if (busy || original == null) {
+            return;
+        }
+        clearUndo();
+        if (base != original) {
+            base.recycle();
+        }
+        base = original;
+        resetAdjustControls();
+        updatePreview();
+    }
+
+    private void clearUndo() {
+        for (Bitmap bitmap : undo) {
+            if (bitmap != original && bitmap != base) {
+                bitmap.recycle();
+            }
+        }
+        undo.clear();
+    }
+
+    /** What Save/Export write: the committed picture plus any pending slider adjustment. */
+    private Bitmap effectiveBitmap() {
+        return hasPendingAdjust()
+                ? PngEditor.adjust(base, hue(), saturation(), invertCheck.isChecked())
+                : base;
+    }
+
+    // ------------------------------------------------------------------ open / save / export
+
+    private void openPicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("image/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/webp"});
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(intent, REQUEST_OPEN);
+            return;
+        } catch (ActivityNotFoundException ignored) {
+            // fall back below
+        }
+        Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+        fallback.addCategory(Intent.CATEGORY_OPENABLE);
+        fallback.setType("image/*");
+        try {
+            startActivityForResult(Intent.createChooser(fallback, getString(R.string.pick_image)),
+                    REQUEST_OPEN);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.error_no_picker, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            if (requestCode == REQUEST_EXPORT && pendingExport != null) {
+                pendingExport.recycle();
+                pendingExport = null;
+            }
+            return;
+        }
+        final Uri uri = data.getData();
+        if (requestCode == REQUEST_OPEN) {
+            loadPickedFile(uri);
+        } else if (requestCode == REQUEST_EXPORT) {
+            writePendingExport(uri);
+        }
+    }
+
+    private void loadPickedFile(final Uri uri) {
+        if (busy) {
+            return;
+        }
+        try {
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {
+            // Not persistable (e.g. Photo Picker). We copy the pixels anyway.
+        }
+        setBusy(true);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                Bitmap loaded = null;
+                try {
+                    loaded = ImageLoader.load(getContentResolver(), uri, ImageLoader.MAX_STORE_SIDE);
+                } catch (Throwable t) {
+                    Log.e(TAG, "Could not load picked image", t);
+                }
+                final Bitmap result = loaded;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        setBusy(false);
+                        if (isFinishing()) {
+                            if (result != null) {
+                                result.recycle();
+                            }
+                            return;
+                        }
+                        if (result == null) {
+                            Toast.makeText(EditorActivity.this, R.string.error_no_image,
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        clearUndo();
+                        if (base != null && base != original) {
+                            base.recycle();
+                        }
+                        if (original != null) {
+                            original.recycle();
+                        }
+                        original = base = result;
+                        resetAdjustControls();
+                        updatePreview();
+                    }
+                });
+            }
+        }, "png-editor-load").start();
+    }
+
+    private void saveToWidget() {
+        if (busy || base == null || appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            return;
+        }
+        setBusy(true);
+        final Bitmap src = base;
+        final Bitmap adjusted = effectiveBitmap();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                boolean ok = false;
+                try {
+                    ok = WidgetStore.save(EditorActivity.this, appWidgetId, adjusted);
+                    if (ok) {
+                        WidgetRenderer.render(getApplicationContext(),
+                                AppWidgetManager.getInstance(getApplicationContext()), appWidgetId);
+                    }
+                } catch (Throwable t) {
+                    Log.e(TAG, "Could not save widget image", t);
+                }
+                if (adjusted != src) {
+                    adjusted.recycle();
+                }
+                final boolean saved = ok;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        setBusy(false);
+                        Toast.makeText(EditorActivity.this,
+                                saved ? R.string.saved_to_widget : R.string.error_save,
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }, "png-editor-save").start();
+    }
+
+    private String exportName() {
+        return String.format(Locale.US, "14Widget_%d_%d.png", appWidgetId, System.currentTimeMillis());
+    }
+
+    private void exportPng() {
+        if (busy || base == null) {
+            return;
+        }
+        final Bitmap src = base;
+        final Bitmap adjusted = effectiveBitmap();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            setBusy(true);
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    final boolean ok = exportViaMediaStore(adjusted);
+                    if (adjusted != src) {
+                        adjusted.recycle();
+                    }
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            setBusy(false);
+                            Toast.makeText(EditorActivity.this,
+                                    ok ? R.string.exported_to : R.string.error_export,
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }, "png-editor-export").start();
+        } else {
+            // Before Android 10 the storage permission-free way is the system
+            // "create document" UI: the user picks Downloads (or any folder).
+            // The export bitmap must be independent: the editor stays usable while
+            // the system dialog is up, and base may be replaced or recycled.
+            pendingExport = adjusted == src ? src.copy(Bitmap.Config.ARGB_8888, true) : adjusted;
+            pendingExport.setHasAlpha(true);
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("image/png");
+            intent.putExtra(Intent.EXTRA_TITLE, exportName());
+            try {
+                startActivityForResult(intent, REQUEST_EXPORT);
+            } catch (ActivityNotFoundException e) {
+                pendingExport.recycle();
+                pendingExport = null;
+                Toast.makeText(this, R.string.error_no_picker, Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private boolean exportViaMediaStore(Bitmap bitmap) {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, exportName());
+        values.put(MediaStore.Downloads.MIME_TYPE, "image/png");
+        values.put(MediaStore.Downloads.RELATIVE_PATH,
+                Environment.DIRECTORY_DOWNLOADS + "/14Widget");
+        values.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri uri = null;
+        try {
+            uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) {
+                return false;
+            }
+            OutputStream out = getContentResolver().openOutputStream(uri);
+            if (out == null) {
+                return false;
+            }
+            try {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
+                out.flush();
+            } finally {
+                out.close();
+            }
+            values.clear();
+            values.put(MediaStore.Downloads.IS_PENDING, 0);
+            getContentResolver().update(uri, values, null, null);
+            return true;
+        } catch (Throwable t) {
+            Log.e(TAG, "MediaStore export failed", t);
+            if (uri != null) {
+                try {
+                    getContentResolver().delete(uri, null, null);
+                } catch (Exception ignored) {
+                }
+            }
+            return false;
+        }
+    }
+
+    private void writePendingExport(final Uri uri) {
+        final Bitmap bitmap = pendingExport;
+        pendingExport = null;
+        if (bitmap == null) {
+            return;
+        }
+        setBusy(true);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                boolean ok = false;
+                try {
+                    OutputStream out = getContentResolver().openOutputStream(uri);
+                    if (out != null) {
+                        try {
+                            ok = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
+                            out.flush();
+                        } finally {
+                            out.close();
+                        }
+                    }
+                } catch (Throwable t) {
+                    Log.e(TAG, "SAF export failed", t);
+                }
+                bitmap.recycle();
+                final boolean saved = ok;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        setBusy(false);
+                        Toast.makeText(EditorActivity.this,
+                                saved ? R.string.exported_to : R.string.error_export,
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }, "png-editor-export").start();
+    }
+}

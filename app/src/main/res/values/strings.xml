@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PNG Widget</string>
-    <string name="widget_label">PNG Widget</string>
+    <string name="app_name">14Widget</string>
+    <string name="widget_label">14Widget</string>
     <string name="widget_description">Any transparent PNG on your home screen. Resizable, keeps the picture\'s aspect ratio, always shows the whole image.</string>
     <string name="widget_image_desc">Widget picture</string>
     <string name="pick_image">Pick a transparent PNG</string>
@@ -10,15 +10,48 @@
     <string name="error_save">Could not save the image.</string>
     <string name="error_pin">Your launcher does not support adding widgets automatically.</string>
 
-    <string name="main_title">PNG Widget</string>
+    <string name="main_title">14Widget</string>
     <string name="main_subtitle">A transparent picture, straight on your home screen.</string>
     <string name="how_title">How to add it</string>
-    <string name="how_body">1. Long-press an empty spot on your home screen and choose Widgets.\n2. Find “PNG Widget” and drag it onto the home screen.\n3. The gallery opens straight away — pick your transparent PNG.\n4. Long-press the widget and drag the handles to resize it.</string>
+    <string name="how_body">1. Long-press an empty spot on your home screen and choose Widgets.\n2. Find “14Widget” and drag it onto the home screen.\n3. The gallery opens straight away — pick your transparent PNG.\n4. Long-press the widget and drag the handles to resize it.\n5. Long-press the widget and tap Edit to recolor, fill or replace the picture.</string>
     <string name="fit_note">The picture is never cropped or stretched: it scales to the largest size that fits, keeping its own aspect ratio. Anything left over stays fully transparent, and tapping the widget does nothing.</string>
     <string name="add_widget">Add widget to home screen</string>
     <string name="add_widget_manual">Add it from your launcher’s widget list</string>
     <string name="your_widgets">Your widgets</string>
     <string name="no_widgets">No widgets placed yet.</string>
     <string name="widget_instance">Widget #%1$d</string>
-    <string name="change_image">Change</string>
+    <string name="edit_image">Edit</string>
+
+    <!-- Editor screen -->
+    <string name="editor_title">Edit PNG</string>
+    <string name="editor_no_image">No picture yet. Use “Open file…” to pick a transparent PNG.</string>
+    <string name="section_adjust">Adjust colors</string>
+    <string name="hue">Hue</string>
+    <string name="saturation">Saturation</string>
+    <string name="invert">Invert colors</string>
+    <string name="apply">Apply</string>
+    <string name="reset_sliders">Reset sliders</string>
+    <string name="section_replace">Replace a color</string>
+    <string name="from_color">From</string>
+    <string name="to_color">To</string>
+    <string name="pick_from_image">Tap image to pick “From”</string>
+    <string name="tolerance">Tolerance</string>
+    <string name="section_fill">Fill — keeps the alpha channel</string>
+    <string name="fill_solid">One color</string>
+    <string name="fill_gradient">Gradient</string>
+    <string name="color_a">Color A</string>
+    <string name="color_b">Color B</string>
+    <string name="angle">Angle</string>
+    <string name="apply_fill">Apply fill</string>
+    <string name="undo">Undo</string>
+    <string name="reset">Reset</string>
+    <string name="open_file">Open file…</string>
+    <string name="save_widget">Save to widget</string>
+    <string name="export_png">Save to Downloads</string>
+    <string name="saved_to_widget">Widget updated.</string>
+    <string name="exported_to">Saved to Downloads/14Widget.</string>
+    <string name="error_export">Could not export the PNG.</string>
+    <string name="picked_color_transparent">That pixel is fully transparent — pick a visible one.</string>
+    <string name="brightness">Brightness</string>
+    <string name="pick_color">Pick a color</string>
 </resources>

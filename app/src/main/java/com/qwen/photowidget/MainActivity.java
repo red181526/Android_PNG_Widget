@@ -18,7 +18,7 @@ import android.widget.Toast;
 
 /**
  * Small helper screen. The widget itself is not clickable, so this is where you can
- * swap the picture of an existing widget (also available via long-press -> reconfigure
+ * edit the picture of an existing widget (also available via long-press -> Edit
  * on launchers that support it).
  */
 public class MainActivity extends Activity {
@@ -102,13 +102,12 @@ public class MainActivity extends Activity {
             row.addView(label);
 
             Button change = new Button(this);
-            change.setText(R.string.change_image);
+            change.setText(R.string.edit_image);
             change.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    Intent intent = new Intent(MainActivity.this, WidgetConfigureActivity.class);
+                    Intent intent = new Intent(MainActivity.this, EditorActivity.class);
                     intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-                    intent.putExtra(WidgetConfigureActivity.EXTRA_FROM_APP, true);
                     startActivity(intent);
                 }
             });
