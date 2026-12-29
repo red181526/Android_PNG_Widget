@@ -126,4 +126,85 @@ public class PngEditorTest {
         assertEquals(255, Color.red(top), 2);
         assertTrue(Color.blue(bottom) >= 250);
     }
+
+    @Test
+    public void applyAlpha_luminance_whiteOpaque_blackTransparent_keepsImageColors() {
+        Bitmap bitmap = Bitmap.createBitmap(3, 1, Bitmap.Config.ARGB_8888);
+        bitmap.setPixel(0, 0, Color.BLACK);
+        bitmap.setPixel(1, 0, Color.WHITE);
+        bitmap.setPixel(2, 0, Color.rgb(128, 128, 128));
+
+        Bitmap out = PngEditor.applyAlpha(bitmap, PngEditor.ALPHA_LUMINANCE,
+                PngEditor.COLOR_IMAGE, 0);
+        assertEquals("black becomes fully transparent", 0, Color.alpha(out.getPixel(0, 0)));
+        assertEquals("white stays fully opaque", 255, Color.alpha(out.getPixel(1, 0)));
+        assertTrue("mid gray is half transparent",
+                Math.abs(Color.alpha(out.getPixel(2, 0)) - 128) <= 1);
+        assertEquals("image colors are kept by default", Color.WHITE, out.getPixel(1, 0));
+        assertEquals("source untouched", Color.BLACK, bitmap.getPixel(0, 0));
+    }
+
+    @Test
+    public void applyAlpha_invertLuminance_blackOpaque_whiteTransparent() {
+        Bitmap bitmap = Bitmap.createBitmap(2, 1, Bitmap.Config.ARGB_8888);
+        bitmap.setPixel(0, 0, Color.BLACK);
+        bitmap.setPixel(1, 0, Color.WHITE);
+
+        Bitmap out = PngEditor.applyAlpha(bitmap, PngEditor.ALPHA_INVERT_LUMINANCE,
+                PngEditor.COLOR_IMAGE, 0);
+        assertEquals(255, Color.alpha(out.getPixel(0, 0)));
+        assertEquals(0, Color.alpha(out.getPixel(1, 0)));
+    }
+
+    @Test
+    public void applyAlpha_redGreenBlueChannels() {
+        Bitmap bitmap = solid(1, 1, Color.rgb(200, 100, 50));
+        assertEquals(200, Color.alpha(PngEditor.applyAlpha(bitmap, PngEditor.ALPHA_RED,
+                PngEditor.COLOR_IMAGE, 0).getPixel(0, 0)));
+        assertEquals(100, Color.alpha(PngEditor.applyAlpha(bitmap, PngEditor.ALPHA_GREEN,
+                PngEditor.COLOR_IMAGE, 0).getPixel(0, 0)));
+        assertEquals(50, Color.alpha(PngEditor.applyAlpha(bitmap, PngEditor.ALPHA_BLUE,
+                PngEditor.COLOR_IMAGE, 0).getPixel(0, 0)));
+    }
+
+    @Test
+    public void applyAlpha_flatRoyalGreen_withLuminanceAlpha() {
+        Bitmap bitmap = Bitmap.createBitmap(2, 1, Bitmap.Config.ARGB_8888);
+        bitmap.setPixel(0, 0, Color.WHITE);
+        bitmap.setPixel(1, 0, Color.BLACK);
+
+        Bitmap out = PngEditor.applyAlpha(bitmap, PngEditor.ALPHA_LUMINANCE,
+                PngEditor.COLOR_FLAT, 0xFF136207);
+        assertEquals(0xFF136207, out.getPixel(0, 0));
+        assertEquals("transparent pixel keeps the flat RGB with alpha 0",
+                0x00136207, out.getPixel(1, 0));
+    }
+
+    @Test
+    public void applyAlpha_visibleLuminance_andInvertLuminance() {
+        Bitmap bitmap = solid(1, 1, Color.rgb(200, 100, 50));
+        int lum = (200 * 299 + 100 * 587 + 50 * 114 + 500) / 1000;
+
+        int gray = PngEditor.applyAlpha(bitmap, PngEditor.ALPHA_LUMINANCE,
+                PngEditor.COLOR_LUMINANCE, 0).getPixel(0, 0);
+        assertEquals(lum, Color.red(gray));
+        assertEquals(lum, Color.green(gray));
+        assertEquals(lum, Color.blue(gray));
+        assertEquals(lum, Color.alpha(gray));
+
+        int inverted = PngEditor.applyAlpha(bitmap, PngEditor.ALPHA_LUMINANCE,
+                PngEditor.COLOR_INVERT_LUMINANCE, 0).getPixel(0, 0);
+        assertEquals(255 - lum, Color.red(inverted));
+        assertEquals("alpha still comes from the non-inverted luminance",
+                lum, Color.alpha(inverted));
+    }
+
+    @Test
+    public void applyAlpha_multipliesExistingAlpha() {
+        Bitmap bitmap = solid(1, 1, 0x80FFFFFF); // half-transparent white
+        Bitmap out = PngEditor.applyAlpha(bitmap, PngEditor.ALPHA_LUMINANCE,
+                PngEditor.COLOR_IMAGE, 0);
+        assertTrue("existing transparency must survive: " + Integer.toHexString(out.getPixel(0, 0)),
+                Math.abs(Color.alpha(out.getPixel(0, 0)) - 0x80) <= 1);
+    }
 }

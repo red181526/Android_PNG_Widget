@@ -4,9 +4,9 @@
     <string name="widget_label">14Widget</string>
     <string name="widget_description">Any transparent PNG on your home screen. Resizable, keeps the picture\'s aspect ratio, always shows the whole image.</string>
     <string name="widget_image_desc">Widget picture</string>
-    <string name="pick_image">Pick a transparent PNG</string>
+    <string name="pick_image">Pick an image</string>
     <string name="error_no_picker">No file or photo picker found on this device.</string>
-    <string name="error_no_image">That image could not be read. Try another PNG.</string>
+    <string name="error_no_image">That image could not be read. Try another file.</string>
     <string name="error_save">Could not save the image.</string>
     <string name="error_pin">Your launcher does not support adding widgets automatically.</string>
 
@@ -24,7 +24,24 @@
 
     <!-- Editor screen -->
     <string name="editor_title">Edit PNG</string>
-    <string name="editor_no_image">No picture yet. Use “Open file…” to pick a transparent PNG.</string>
+    <string name="editor_no_image">No picture yet. Use “Open file…” to pick a PNG, JPG or WebP.</string>
+    <string name="section_alpha">Alpha channel</string>
+    <string name="section_alpha_note">Make a JPG or other opaque image transparent.</string>
+    <string name="alpha_from">Alpha from</string>
+    <string name="alpha_lum">Luminance</string>
+    <string name="alpha_inv_lum">Invert lum.</string>
+    <string name="alpha_red">Red</string>
+    <string name="alpha_green">Green</string>
+    <string name="alpha_blue">Blue</string>
+    <string name="visible_color">Visible color</string>
+    <string name="visible_image">Image</string>
+    <string name="visible_lum">Luminance</string>
+    <string name="visible_invert">Invert lum.</string>
+    <string name="color_black">Black</string>
+    <string name="color_white">White</string>
+    <string name="color_royal_green">Royal green</string>
+    <string name="color_custom">Custom…</string>
+    <string name="apply_alpha">Apply alpha</string>
     <string name="section_adjust">Adjust colors</string>
     <string name="hue">Hue</string>
     <string name="saturation">Saturation</string>
@@ -47,10 +64,13 @@
     <string name="reset">Reset</string>
     <string name="open_file">Open…</string>
     <string name="save_widget">Save to widget</string>
-    <string name="export_png">Export PNG</string>
+    <string name="export_png">Export</string>
+    <string name="export_title">Export as</string>
+    <string name="export_png_option">PNG (lossless)</string>
+    <string name="export_webp_option">WebP (lossless)</string>
     <string name="saved_to_widget">Widget updated.</string>
     <string name="exported_to">Saved to Downloads/14Widget.</string>
-    <string name="error_export">Could not export the PNG.</string>
+    <string name="error_export">Could not export the image.</string>
     <string name="picked_color_transparent">That pixel is fully transparent — pick a visible one.</string>
     <string name="brightness">Brightness</string>
     <string name="pick_color">Pick a color</string>

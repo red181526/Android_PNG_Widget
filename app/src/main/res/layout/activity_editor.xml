@@ -165,6 +165,184 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
+            <!-- ============================ Alpha channel ============================ -->
+
+            <LinearLayout
+                style="@style/Card"
+                android:layout_marginTop="14dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <FrameLayout style="@style/IconBadge">
+
+                        <ImageView
+                            style="@style/IconBadgeGlyph"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_image"
+                            android:tint="@color/badge_tint" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Text.Title"
+                            android:text="@string/section_alpha" />
+
+                        <TextView
+                            style="@style/Text.Caption"
+                            android:layout_marginTop="1dp"
+                            android:text="@string/section_alpha_note" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    style="@style/Text.Label"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/alpha_from" />
+
+                <RadioGroup
+                    android:id="@+id/alpha_source_primary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/radio_alpha_lum"
+                        style="@style/Segment"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:checked="true"
+                        android:text="@string/alpha_lum" />
+
+                    <RadioButton
+                        android:id="@+id/radio_alpha_inv_lum"
+                        style="@style/Segment"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/alpha_inv_lum" />
+                </RadioGroup>
+
+                <RadioGroup
+                    android:id="@+id/alpha_source_channels"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/radio_alpha_red"
+                        style="@style/Segment"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:text="@string/alpha_red" />
+
+                    <RadioButton
+                        android:id="@+id/radio_alpha_green"
+                        style="@style/Segment"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/alpha_green" />
+
+                    <RadioButton
+                        android:id="@+id/radio_alpha_blue"
+                        style="@style/Segment"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/alpha_blue" />
+                </RadioGroup>
+
+                <TextView
+                    style="@style/Text.Label"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/visible_color" />
+
+                <RadioGroup
+                    android:id="@+id/visible_mode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/radio_visible_image"
+                        style="@style/Segment"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:checked="true"
+                        android:text="@string/visible_image" />
+
+                    <RadioButton
+                        android:id="@+id/radio_visible_lum"
+                        style="@style/Segment"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/visible_lum" />
+
+                    <RadioButton
+                        android:id="@+id/radio_visible_invert"
+                        style="@style/Segment"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/visible_invert" />
+                </RadioGroup>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_alpha_black"
+                        style="@style/Btn.Swatch"
+                        android:layout_width="0dp"
+                        android:layout_weight="1" />
+
+                    <Button
+                        android:id="@+id/btn_alpha_white"
+                        style="@style/Btn.Swatch"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1" />
+
+                    <Button
+                        android:id="@+id/btn_alpha_royal"
+                        style="@style/Btn.Swatch"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1" />
+
+                    <Button
+                        android:id="@+id/btn_alpha_custom"
+                        style="@style/Btn.Swatch"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btn_apply_alpha"
+                    style="@style/Btn.Primary.Small"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/apply_alpha" />
+            </LinearLayout>
+
             <!-- ============================ Adjust colors ============================ -->
 
             <LinearLayout
