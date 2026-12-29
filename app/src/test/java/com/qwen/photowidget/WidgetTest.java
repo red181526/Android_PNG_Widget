@@ -20,6 +20,8 @@ import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Looper;
+import android.provider.MediaStore;
+import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -349,6 +351,50 @@ public class WidgetTest {
         assertTrue(controller.get().findViewById(R.id.btn_save).isEnabled());
         assertTrue(controller.get().findViewById(R.id.btn_export).isEnabled());
         assertFalse("nothing to undo yet", controller.get().findViewById(R.id.btn_undo).isEnabled());
+    }
+
+    @Test
+    public void editorOpen_launchesGalleryPicker_notFileBrowser() {
+        int id = 78;
+        WidgetStore.save(context, id, transparentPicture(40, 40));
+        Intent launch = new Intent(context, EditorActivity.class)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        EditorActivity editor = Robolectric.buildActivity(EditorActivity.class, launch).setup().get();
+
+        editor.findViewById(R.id.btn_open).performClick();
+        Intent picker = shadowOf(editor).getNextStartedActivityForResult().intent;
+        assertEquals("Open must use the gallery pick intent", Intent.ACTION_PICK, picker.getAction());
+        assertEquals("picker must target the images MediaStore (the gallery)",
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI, picker.getData());
+    }
+
+    @Test
+    public void editorLayout_tallPhone_previewStaysVisible_noScroll() {
+        // A 1080x2400 phone at xxhdpi (3.0): 360x800dp. Leave room for status/nav bars.
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-xxhdpi");
+        int id = 91;
+        WidgetStore.save(context, id, transparentPicture(120, 80));
+        Intent launch = new Intent(context, EditorActivity.class)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        ActivityController<EditorActivity> controller =
+                Robolectric.buildActivity(EditorActivity.class, launch).setup();
+        EditorActivity editor = controller.get();
+
+        View content = editor.findViewById(android.R.id.content);
+        DisplayMetrics dm = editor.getResources().getDisplayMetrics();
+        int usableHeight = dm.heightPixels - 140; // status + navigation bars allowance (~47dp)
+        content.measure(
+                View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(usableHeight, View.MeasureSpec.EXACTLY));
+        content.layout(0, 0, content.getMeasuredWidth(), content.getMeasuredHeight());
+
+        int previewH = editor.findViewById(R.id.editor_preview).getHeight();
+        int alphaPageH = editor.findViewById(R.id.page_alpha).getHeight();
+        System.out.println("LAYOUTFIT usable=" + usableHeight + "px preview=" + previewH
+                + "px alphaPage=" + alphaPageH + "px density=" + dm.density);
+        assertTrue("preview must stay visible on a tall phone (got " + previewH + "px)", previewH > 0);
+        assertTrue("tallest tab (alpha) must fit without scrolling, preview >= 100dp (preview "
+                + previewH + "px, alpha page " + alphaPageH + "px)", previewH >= 100 * dm.density);
     }
 
     @Test

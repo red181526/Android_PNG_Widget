@@ -88,6 +88,8 @@ public class EditorActivity extends Activity {
     private CompoundButton invertCheck, pickCheck;
     private TextView dimsLabel;
     private RadioGroup fillMode;
+    private RadioGroup editorTabs;
+    private View pageAlpha, pageAdjust, pageReplace, pageFill;
     private RadioGroup alphaPrimary, alphaChannels, visibleModeGroup;
     private Button alphaBlackSwatch, alphaWhiteSwatch, alphaRoyalSwatch, alphaCustomSwatch;
     private Button fromSwatch, toSwatch, fillASwatch, fillBSwatch;
@@ -126,6 +128,11 @@ public class EditorActivity extends Activity {
         invertCheck = findViewById(R.id.chk_invert);
         pickCheck = findViewById(R.id.chk_pick_from_image);
         fillMode = findViewById(R.id.fill_mode);
+        editorTabs = findViewById(R.id.editor_tabs);
+        pageAlpha = findViewById(R.id.page_alpha);
+        pageAdjust = findViewById(R.id.page_adjust);
+        pageReplace = findViewById(R.id.page_replace);
+        pageFill = findViewById(R.id.page_fill);
         alphaPrimary = findViewById(R.id.alpha_source_primary);
         alphaChannels = findViewById(R.id.alpha_source_channels);
         visibleModeGroup = findViewById(R.id.visible_mode);
@@ -150,6 +157,7 @@ public class EditorActivity extends Activity {
 
         findViewById(R.id.preview_frame).setBackground(checkerboard());
         wireControls();
+        showTabPage(editorTabs.getCheckedRadioButtonId());
 
         original = base = WidgetStore.load(this, appWidgetId);
         resetAdjustControls();
@@ -276,6 +284,13 @@ public class EditorActivity extends Activity {
                         updateSwatches();
                     }
                 });
+            }
+        });
+
+        editorTabs.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                showTabPage(checkedId);
             }
         });
 
@@ -485,6 +500,14 @@ public class EditorActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ preview state
+
+    /** Shows only the selected editing section; the preview above the tabs stays visible. */
+    private void showTabPage(int checkedId) {
+        pageAlpha.setVisibility(checkedId == R.id.radio_tab_alpha ? View.VISIBLE : View.GONE);
+        pageAdjust.setVisibility(checkedId == R.id.radio_tab_adjust ? View.VISIBLE : View.GONE);
+        pageReplace.setVisibility(checkedId == R.id.radio_tab_replace ? View.VISIBLE : View.GONE);
+        pageFill.setVisibility(checkedId == R.id.radio_tab_fill ? View.VISIBLE : View.GONE);
+    }
 
     private float hue() {
         return hueBar.getProgress() - 180;
@@ -796,25 +819,38 @@ public class EditorActivity extends Activity {
     // ------------------------------------------------------------------ open / save / export
 
     private void openPicker() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        // Any image the platform can decode: PNG, WebP, JPG, GIF, BMP, HEIC, ...
-        intent.setType("image/*");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        // Prefer the device's gallery app as the picker: ACTION_PICK on the images MediaStore
+        // is the classic "pick from gallery" intent that opens the gallery's own photo grid,
+        // not the SAF file browser. Any image format is allowed; opaque files (JPG, ...) can
+        // get an alpha channel in the editor.
+        Intent gallery = new Intent(Intent.ACTION_PICK);
+        gallery.setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*");
+        if (startPicker(gallery)) {
+            return;
+        }
+        // No gallery handles ACTION_PICK: fall back to the system chooser, then documents UI.
+        Intent get = new Intent(Intent.ACTION_GET_CONTENT);
+        get.addCategory(Intent.CATEGORY_OPENABLE);
+        get.setType("image/*");
+        if (startPicker(Intent.createChooser(get, getString(R.string.pick_image)))) {
+            return;
+        }
+        Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        open.addCategory(Intent.CATEGORY_OPENABLE);
+        open.setType("image/*");
+        open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        if (startPicker(open)) {
+            return;
+        }
+        Toast.makeText(this, R.string.error_no_picker, Toast.LENGTH_LONG).show();
+    }
+
+    private boolean startPicker(Intent intent) {
         try {
             startActivityForResult(intent, REQUEST_OPEN);
-            return;
-        } catch (ActivityNotFoundException ignored) {
-            // fall back below
-        }
-        Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
-        fallback.addCategory(Intent.CATEGORY_OPENABLE);
-        fallback.setType("image/*");
-        try {
-            startActivityForResult(Intent.createChooser(fallback, getString(R.string.pick_image)),
-                    REQUEST_OPEN);
+            return true;
         } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, R.string.error_no_picker, Toast.LENGTH_LONG).show();
+            return false;
         }
     }
 

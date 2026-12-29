@@ -23,6 +23,10 @@
     <string name="edit_image">Edit</string>
 
     <!-- Editor screen -->
+    <string name="tab_alpha">Alpha</string>
+    <string name="tab_adjust">Adjust</string>
+    <string name="tab_replace">Replace</string>
+    <string name="tab_fill">Fill</string>
     <string name="editor_title">Edit PNG</string>
     <string name="editor_no_image">No picture yet. Use “Open file…” to pick a PNG, JPG or WebP.</string>
     <string name="section_alpha">Alpha channel</string>

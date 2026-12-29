@@ -238,17 +238,36 @@
         <item name="android:showText">false</item>
     </style>
 
-    <!-- Pill-shaped segmented toggle built from two RadioButtons. -->
-    <style name="Segment">
-        <item name="android:layout_height">44dp</item>
+    <!-- Editor tab strip: same pill language as Segment, a touch shorter for the tab bar. -->
+    <style name="Tab">
+        <item name="android:layout_height">40dp</item>
         <item name="android:background">@drawable/bg_segment</item>
         <item name="android:button">@null</item>
         <item name="android:gravity">center</item>
-        <item name="android:paddingLeft">8dp</item>
-        <item name="android:paddingRight">8dp</item>
+        <item name="android:paddingLeft">6dp</item>
+        <item name="android:paddingRight">6dp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">@color/seg_text</item>
-        <item name="android:textSize">14sp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <!-- Pill-shaped segmented toggle built from RadioButtons. Kept short so a whole
+         editing section fits on screen without scrolling. -->
+    <style name="Segment">
+        <item name="android:layout_height">38dp</item>
+        <item name="android:background">@drawable/bg_segment</item>
+        <item name="android:button">@null</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingLeft">6dp</item>
+        <item name="android:paddingRight">6dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/seg_text</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
         <item name="android:stateListAnimator">@null</item>
     </style>
 
