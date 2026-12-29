@@ -14,6 +14,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
@@ -186,7 +187,7 @@ public class WidgetTest {
     }
 
     @Test
-    public void droppingWidget_opensGalleryImmediately_filteredToTransparentFormats() {
+    public void droppingWidget_opensGalleryImmediately_acceptsAnyImageFormat() {
         Intent launch = new Intent(context, WidgetConfigureActivity.class)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 11);
         ActivityController<WidgetConfigureActivity> controller =
@@ -195,13 +196,9 @@ public class WidgetTest {
         Intent picker = shadowOf(controller.get()).getNextStartedActivityForResult().intent;
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.getAction());
         assertTrue(picker.hasCategory(Intent.CATEGORY_OPENABLE));
-        String[] types = picker.getStringArrayExtra(Intent.EXTRA_MIME_TYPES);
-        assertNotNull(types);
-        boolean png = false;
-        for (String type : types) {
-            if ("image/png".equals(type)) png = true;
-        }
-        assertTrue("picker must offer PNG files", png);
+        assertEquals("picker must accept any image, including JPG", "image/*", picker.getType());
+        assertNull("no format restriction: opaque files get an alpha channel in the editor",
+                picker.getStringArrayExtra(Intent.EXTRA_MIME_TYPES));
     }
 
     @Test
@@ -392,5 +389,84 @@ public class WidgetTest {
 
         WidgetRenderer.render(context, manager, id);
         assertNotNull(renderedBitmap(widgetImageView(id)));
+    }
+
+    @Test
+    public void editor_applyAlpha_defaultLuminance_turnsBlackTransparent() throws Exception {
+        int id = shadowManager.createWidget(PngWidgetProvider.class, R.layout.widget_image);
+        Bitmap opaque = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888);
+        opaque.eraseColor(Color.BLACK); // like a JPG: no alpha at all
+        WidgetStore.save(context, id, opaque);
+
+        Intent launch = new Intent(context, EditorActivity.class)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        ActivityController<EditorActivity> controller =
+                Robolectric.buildActivity(EditorActivity.class, launch).setup();
+        EditorActivity editor = controller.get();
+
+        editor.findViewById(R.id.btn_apply_alpha).performClick();
+        View undo = editor.findViewById(R.id.btn_undo);
+        for (int i = 0; i < 400 && !undo.isEnabled(); i++) {
+            shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(10);
+        }
+        assertTrue("alpha op must commit and enable undo", undo.isEnabled());
+
+        // Crash regression: the preview must draw a premultiplied bitmap. A non-premultiplied
+        // ARGB_8888 bitmap makes Canvas.throwIfCannotDraw() throw on a real device.
+        Drawable shown = ((ImageView) editor.findViewById(R.id.editor_preview)).getDrawable();
+        assertTrue("preview shows the edited bitmap", shown instanceof BitmapDrawable);
+        assertTrue("preview bitmap must be premultiplied (drawable)",
+                ((BitmapDrawable) shown).getBitmap().isPremultiplied());
+
+        View save = editor.findViewById(R.id.btn_save);
+        save.performClick();
+        for (int i = 0; i < 400 && !save.isEnabled(); i++) {
+            shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(10);
+        }
+        shadowOf(Looper.getMainLooper()).idle();
+
+        Bitmap stored = WidgetStore.load(context, id);
+        assertNotNull(stored);
+        assertEquals("black must become fully transparent with luminance alpha",
+                0, Color.alpha(stored.getPixel(30, 20)));
+    }
+
+    @Test
+    public void editor_applyAlpha_invertLuminance_whiteSwatch_makesBlackOpaqueWhite() throws Exception {
+        int id = shadowManager.createWidget(PngWidgetProvider.class, R.layout.widget_image);
+        Bitmap opaque = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888);
+        opaque.eraseColor(Color.BLACK);
+        WidgetStore.save(context, id, opaque);
+
+        Intent launch = new Intent(context, EditorActivity.class)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        ActivityController<EditorActivity> controller =
+                Robolectric.buildActivity(EditorActivity.class, launch).setup();
+        EditorActivity editor = controller.get();
+
+        editor.findViewById(R.id.radio_alpha_inv_lum).performClick();
+        editor.findViewById(R.id.btn_alpha_white).performClick();
+        editor.findViewById(R.id.btn_apply_alpha).performClick();
+        View undo = editor.findViewById(R.id.btn_undo);
+        for (int i = 0; i < 400 && !undo.isEnabled(); i++) {
+            shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(10);
+        }
+        assertTrue("alpha op must commit and enable undo", undo.isEnabled());
+
+        View save = editor.findViewById(R.id.btn_save);
+        save.performClick();
+        for (int i = 0; i < 400 && !save.isEnabled(); i++) {
+            shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(10);
+        }
+        shadowOf(Looper.getMainLooper()).idle();
+
+        Bitmap stored = WidgetStore.load(context, id);
+        assertNotNull(stored);
+        assertEquals("black logo becomes opaque white with invert-luminance alpha",
+                0xFFFFFFFF, stored.getPixel(30, 20));
     }
 }

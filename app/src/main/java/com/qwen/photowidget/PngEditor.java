@@ -74,6 +74,68 @@ final class PngEditor {
         return out;
     }
 
+    /** Alpha sources for {@link #applyAlpha}: which channel becomes the new alpha. */
+    static final int ALPHA_LUMINANCE = 0;
+    static final int ALPHA_INVERT_LUMINANCE = 1;
+    static final int ALPHA_RED = 2;
+    static final int ALPHA_GREEN = 3;
+    static final int ALPHA_BLUE = 4;
+
+    /** Visible-color modes for {@link #applyAlpha}: what the remaining pixels look like. */
+    static final int COLOR_IMAGE = 0;
+    static final int COLOR_LUMINANCE = 1;
+    static final int COLOR_INVERT_LUMINANCE = 2;
+    static final int COLOR_FLAT = 3;
+
+    /**
+     * Turns an opaque picture (JPG, BMP, ...) into a transparent one: the chosen channel
+     * becomes the alpha channel, so e.g. with luminance white stays opaque and black
+     * becomes fully transparent. Any alpha the source already had is multiplied in, so a
+     * transparent PNG keeps its transparent areas.
+     *
+     * @param alphaSource one of the {@code ALPHA_*} constants
+     * @param colorMode   one of the {@code COLOR_*} constants; {@code COLOR_FLAT} paints
+     *                    every pixel with {@code flatColor}, the others keep the image
+     *                    colors or a (possibly inverted) grayscale of them
+     * @param flatColor   the ARGB color used when {@code colorMode == COLOR_FLAT}
+     */
+    static Bitmap applyAlpha(Bitmap source, int alphaSource, int colorMode, int flatColor) {
+        int width = source.getWidth();
+        int height = source.getHeight();
+        int[] pixels = new int[width * height];
+        source.getPixels(pixels, 0, width, 0, 0, width, height);
+
+        int rgb = flatColor & 0x00FFFFFF;
+        for (int i = 0; i < pixels.length; i++) {
+            int p = pixels[i];
+            int r = (p >> 16) & 0xFF, g = (p >> 8) & 0xFF, b = p & 0xFF;
+            int lum = (r * 299 + g * 587 + b * 114 + 500) / 1000;
+
+            int channel;
+            switch (alphaSource) {
+                case ALPHA_INVERT_LUMINANCE: channel = 255 - lum; break;
+                case ALPHA_RED: channel = r; break;
+                case ALPHA_GREEN: channel = g; break;
+                case ALPHA_BLUE: channel = b; break;
+                default: channel = lum; break;
+            }
+            int alpha = ((p >>> 24) * channel + 127) / 255;
+
+            int outRgb;
+            switch (colorMode) {
+                case COLOR_LUMINANCE: outRgb = (lum << 16) | (lum << 8) | lum; break;
+                case COLOR_INVERT_LUMINANCE:
+                    int inv = 255 - lum;
+                    outRgb = (inv << 16) | (inv << 8) | inv;
+                    break;
+                case COLOR_FLAT: outRgb = rgb; break;
+                default: outRgb = p & 0x00FFFFFF; break;
+            }
+            pixels[i] = (alpha << 24) | outRgb;
+        }
+        return bitmapFromPixels(pixels, width, height);
+    }
+
     /**
      * Swaps one color for another (e.g. red to green, black to white). A pixel matches when
      * every RGB channel is within {@code tolerance} of the source color. Alpha is kept as is.
@@ -161,7 +223,34 @@ final class PngEditor {
         // RGB and keep the source alpha, which is exactly the PNG "keep transparency,
         // colorize the rest" semantics. Premultiplying here would zero the RGB of fully
         // transparent pixels and round-trip semi-transparent ones inexactly.
+        //
+        // Such a bitmap is NOT drawable: Canvas.throwIfCannotDraw() rejects a non-premultiplied
+        // ARGB_8888 bitmap with alpha. Callers that display or draw the result must first pass
+        // it through {@link #premultipliedCopy(Bitmap)} (the editor does this in commit()).
         out.setPremultiplied(false);
+        out.setPixels(pixels, 0, width, 0, 0, width, height);
+        out.setHasAlpha(true);
+        return out;
+    }
+
+    /**
+     * Returns a drawable, premultiplied copy of {@code source} (or {@code source} itself when it
+     * is already premultiplied). The view system and Canvas only draw premultiplied bitmaps:
+     * drawing a non-premultiplied ARGB_8888 bitmap with alpha throws
+     * "Canvas: trying to use a non-premultiplied bitmap". The straight-alpha operations above
+     * keep RGB and alpha independent, so this converts them for display while preserving every
+     * alpha value exactly (premultiplication only rescales RGB, never alpha).
+     */
+    static Bitmap premultipliedCopy(Bitmap source) {
+        if (source.isPremultiplied()) {
+            return source;
+        }
+        int width = source.getWidth();
+        int height = source.getHeight();
+        int[] pixels = new int[width * height];
+        source.getPixels(pixels, 0, width, 0, 0, width, height);
+        Bitmap out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        // setPixels() takes non-premultiplied ARGB and premultiplies it into the new bitmap.
         out.setPixels(pixels, 0, width, 0, 0, width, height);
         out.setHasAlpha(true);
         return out;

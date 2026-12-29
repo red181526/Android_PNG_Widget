@@ -1,9 +1,11 @@
 package com.qwen.photowidget;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -39,6 +41,8 @@ import java.util.Locale;
  * The PNG editor opened by long-press -> Edit on the widget (and by the app's Edit button).
  *
  * - Live preview on a checkerboard so transparency is visible.
+ * - Alpha channel: turn luminance / inverted luminance / red / green / blue into the
+ *   alpha channel, so opaque JPGs (and other formats) become transparent pictures.
  * - Hue / saturation / invert previewed with a ColorFilter, baked in on Apply.
  * - Replace one color with another (red -> green, black -> white, ...) with a tolerance.
  * - Fill with one color or a linear gradient, keeping the alpha channel untouched.
@@ -50,6 +54,8 @@ public class EditorActivity extends Activity {
 
     private static final String TAG = "PngWidget";
     private static final int MAX_UNDO = 6;
+    /** "Royal green" preset offered as a visible color when building an alpha channel. */
+    private static final int ROYAL_GREEN = 0xFF136207;
     private static final String STATE_PICKER_LAUNCHED = "editor_picker_launched";
     static final int REQUEST_OPEN = 4301;
     static final int REQUEST_EXPORT = 4302;
@@ -64,11 +70,15 @@ public class EditorActivity extends Activity {
     private boolean busy = false;
     private boolean pickerLaunched = false;
     private Bitmap pendingExport;
+    private Bitmap.CompressFormat pendingExportFormat = Bitmap.CompressFormat.PNG;
 
     private int fromColor = Color.RED;
     private int toColor = Color.GREEN;
     private int fillA = 0xFF4F46E5;
     private int fillB = 0xFF22D3EE;
+    /** Flat color used when a swatch (black/white/royal green/custom) is the visible color. */
+    private int visibleColor = Color.BLACK;
+    private int customColor = 0xFF4F46E5;
 
     private ImageView preview;
     private TextView emptyLabel;
@@ -78,9 +88,11 @@ public class EditorActivity extends Activity {
     private CompoundButton invertCheck, pickCheck;
     private TextView dimsLabel;
     private RadioGroup fillMode;
+    private RadioGroup alphaPrimary, alphaChannels, visibleModeGroup;
+    private Button alphaBlackSwatch, alphaWhiteSwatch, alphaRoyalSwatch, alphaCustomSwatch;
     private Button fromSwatch, toSwatch, fillASwatch, fillBSwatch;
     private Button undoBtn, resetBtn, applyAdjustBtn, resetAdjustBtn,
-            applyReplaceBtn, applyFillBtn, openBtn, saveBtn, exportBtn;
+            applyReplaceBtn, applyFillBtn, applyAlphaBtn, openBtn, saveBtn, exportBtn;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -114,6 +126,14 @@ public class EditorActivity extends Activity {
         invertCheck = findViewById(R.id.chk_invert);
         pickCheck = findViewById(R.id.chk_pick_from_image);
         fillMode = findViewById(R.id.fill_mode);
+        alphaPrimary = findViewById(R.id.alpha_source_primary);
+        alphaChannels = findViewById(R.id.alpha_source_channels);
+        visibleModeGroup = findViewById(R.id.visible_mode);
+        alphaBlackSwatch = findViewById(R.id.btn_alpha_black);
+        alphaWhiteSwatch = findViewById(R.id.btn_alpha_white);
+        alphaRoyalSwatch = findViewById(R.id.btn_alpha_royal);
+        alphaCustomSwatch = findViewById(R.id.btn_alpha_custom);
+        applyAlphaBtn = findViewById(R.id.btn_apply_alpha);
         fromSwatch = findViewById(R.id.btn_from_color);
         toSwatch = findViewById(R.id.btn_to_color);
         fillASwatch = findViewById(R.id.btn_fill_a);
@@ -270,6 +290,60 @@ public class EditorActivity extends Activity {
             }
         });
 
+        // The five alpha sources live in two RadioGroups; keep them mutually exclusive.
+        alphaPrimary.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                if (checkedId != -1) {
+                    alphaChannels.clearCheck();
+                }
+            }
+        });
+        alphaChannels.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                if (checkedId != -1) {
+                    alphaPrimary.clearCheck();
+                }
+            }
+        });
+        visibleModeGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                updateAlphaSwatches();
+            }
+        });
+        alphaBlackSwatch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickAlphaColor(Color.BLACK);
+            }
+        });
+        alphaWhiteSwatch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickAlphaColor(Color.WHITE);
+            }
+        });
+        alphaRoyalSwatch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickAlphaColor(ROYAL_GREEN);
+            }
+        });
+        alphaCustomSwatch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ColorPickerDialog.show(EditorActivity.this, customColor, new ColorPickerDialog.OnColorPicked() {
+                    @Override
+                    public void onColorPicked(int color) {
+                        customColor = color;
+                        pickAlphaColor(color);
+                    }
+                });
+            }
+        });
+
         preview.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, MotionEvent event) {
@@ -343,6 +417,22 @@ public class EditorActivity extends Activity {
             }
         });
 
+        applyAlphaBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final Bitmap src = base;
+                final int source = alphaSource();
+                final int mode = visibleMode();
+                final int color = visibleColor;
+                runBitmapOp(new BitmapOp() {
+                    @Override
+                    public Bitmap run() {
+                        return PngEditor.applyAlpha(src, source, mode, color);
+                    }
+                }, COMMIT);
+            }
+        });
+
         undoBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -370,11 +460,12 @@ public class EditorActivity extends Activity {
         exportBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                exportPng();
+                exportImage();
             }
         });
 
         updateSwatches();
+        updateAlphaSwatches();
         fillBSwatch.setEnabled(isGradientMode());
         fillBSwatch.setAlpha(isGradientMode() ? 1f : 0.45f);
         angleBar.setEnabled(isGradientMode());
@@ -405,6 +496,43 @@ public class EditorActivity extends Activity {
 
     private boolean isGradientMode() {
         return fillMode.getCheckedRadioButtonId() == R.id.radio_gradient;
+    }
+
+    private int alphaSource() {
+        int id = alphaChannels.getCheckedRadioButtonId();
+        if (id == R.id.radio_alpha_red) {
+            return PngEditor.ALPHA_RED;
+        }
+        if (id == R.id.radio_alpha_green) {
+            return PngEditor.ALPHA_GREEN;
+        }
+        if (id == R.id.radio_alpha_blue) {
+            return PngEditor.ALPHA_BLUE;
+        }
+        if (alphaPrimary.getCheckedRadioButtonId() == R.id.radio_alpha_inv_lum) {
+            return PngEditor.ALPHA_INVERT_LUMINANCE;
+        }
+        return PngEditor.ALPHA_LUMINANCE;
+    }
+
+    private int visibleMode() {
+        int id = visibleModeGroup.getCheckedRadioButtonId();
+        if (id == R.id.radio_visible_lum) {
+            return PngEditor.COLOR_LUMINANCE;
+        }
+        if (id == R.id.radio_visible_invert) {
+            return PngEditor.COLOR_INVERT_LUMINANCE;
+        }
+        if (id == R.id.radio_visible_image) {
+            return PngEditor.COLOR_IMAGE;
+        }
+        return PngEditor.COLOR_FLAT; // no segment checked: a color swatch was picked
+    }
+
+    private void pickAlphaColor(int color) {
+        visibleColor = color;
+        visibleModeGroup.clearCheck();
+        updateAlphaSwatches();
     }
 
     private boolean hasPendingAdjust() {
@@ -455,18 +583,44 @@ public class EditorActivity extends Activity {
     }
 
     private void styleSwatch(Button button, int color, String label) {
+        styleSwatch(button, color, label, false, true);
+    }
+
+    /** Compact swatch (no hex suffix) with an optional selection ring, for the alpha card. */
+    private void styleSwatch(Button button, int color, String label, boolean selected) {
+        styleSwatch(button, color, label, selected, false);
+    }
+
+    private void styleSwatch(Button button, int color, String label,
+                             boolean selected, boolean showHex) {
         float density = getResources().getDisplayMetrics().density;
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
         bg.setCornerRadius(16f * density);
         bg.setColor(color);
-        bg.setStroke(Math.max(1, Math.round(density)),
-                getResources().getColor(R.color.swatch_border));
+        bg.setStroke(Math.max(1, Math.round(density * (selected ? 3f : 1f))),
+                getResources().getColor(selected ? R.color.primary : R.color.swatch_border));
         button.setBackground(bg);
-        button.setText(label + "  #" + String.format(Locale.US, "%06X", 0xFFFFFF & color));
+        button.setText(showHex
+                ? label + "  #" + String.format(Locale.US, "%06X", 0xFFFFFF & color)
+                : label);
         float luminance = (0.299f * Color.red(color) + 0.587f * Color.green(color)
                 + 0.114f * Color.blue(color)) / 255f;
         button.setTextColor(luminance > 0.55f ? Color.BLACK : Color.WHITE);
+    }
+
+    private void updateAlphaSwatches() {
+        boolean flat = visibleMode() == PngEditor.COLOR_FLAT;
+        styleSwatch(alphaBlackSwatch, Color.BLACK, getString(R.string.color_black),
+                flat && visibleColor == Color.BLACK);
+        styleSwatch(alphaWhiteSwatch, Color.WHITE, getString(R.string.color_white),
+                flat && visibleColor == Color.WHITE);
+        styleSwatch(alphaRoyalSwatch, ROYAL_GREEN, getString(R.string.color_royal_green),
+                flat && visibleColor == ROYAL_GREEN);
+        boolean customSelected = flat && visibleColor != Color.BLACK
+                && visibleColor != Color.WHITE && visibleColor != ROYAL_GREEN;
+        styleSwatch(alphaCustomSwatch, customColor, getString(R.string.color_custom),
+                customSelected);
     }
 
     /** Tile shown behind the picture so transparent areas are unmistakable. */
@@ -571,22 +725,30 @@ public class EditorActivity extends Activity {
         resetAdjustBtn.setEnabled(!busy && hasPendingAdjust());
         applyReplaceBtn.setEnabled(!busy && hasImage);
         applyFillBtn.setEnabled(!busy && hasImage);
+        applyAlphaBtn.setEnabled(!busy && hasImage);
         openBtn.setEnabled(!busy);
         saveBtn.setEnabled(!busy && hasImage && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID);
         exportBtn.setEnabled(!busy && hasImage);
     }
 
     private void commit(Bitmap result) {
+        // The straight-alpha ops return a non-premultiplied bitmap, which the preview ImageView
+        // cannot draw (Canvas rejects non-premultiplied bitmaps). Convert once here so base is
+        // always drawable; alpha is preserved exactly.
+        Bitmap drawable = PngEditor.premultipliedCopy(result);
+        if (drawable != result) {
+            result.recycle();
+        }
         if (base != null) {
             undo.addFirst(base);
             while (undo.size() > MAX_UNDO) {
                 Bitmap evicted = undo.removeLast();
-                if (evicted != original && evicted != result) {
+                if (evicted != original && evicted != drawable) {
                     evicted.recycle();
                 }
             }
         }
-        base = result;
+        base = drawable;
         updatePreview();
     }
 
@@ -636,8 +798,8 @@ public class EditorActivity extends Activity {
     private void openPicker() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
+        // Any image the platform can decode: PNG, WebP, JPG, GIF, BMP, HEIC, ...
         intent.setType("image/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/webp"});
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startActivityForResult(intent, REQUEST_OPEN);
@@ -762,22 +924,52 @@ public class EditorActivity extends Activity {
         }, "png-editor-save").start();
     }
 
-    private String exportName() {
-        return String.format(Locale.US, "14Widget_%d_%d.png", appWidgetId, System.currentTimeMillis());
+    private String exportName(boolean webp) {
+        return String.format(Locale.US, "14Widget_%d_%d.%s", appWidgetId,
+                System.currentTimeMillis(), webp ? "webp" : "png");
     }
 
-    private void exportPng() {
+    private static Bitmap.CompressFormat exportFormat(boolean webp) {
+        if (!webp) {
+            return Bitmap.CompressFormat.PNG;
+        }
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                ? Bitmap.CompressFormat.WEBP_LOSSLESS
+                : Bitmap.CompressFormat.WEBP;
+    }
+
+    private void exportImage() {
+        if (busy || base == null) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.export_title)
+                .setItems(new CharSequence[]{
+                                getString(R.string.export_png_option),
+                                getString(R.string.export_webp_option)},
+                        new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                exportAs(which == 1);
+                            }
+                        })
+                .show();
+    }
+
+    private void exportAs(final boolean webp) {
         if (busy || base == null) {
             return;
         }
         final Bitmap src = base;
         final Bitmap adjusted = effectiveBitmap();
+        final Bitmap.CompressFormat format = exportFormat(webp);
+        final String mime = webp ? "image/webp" : "image/png";
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             setBusy(true);
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    final boolean ok = exportViaMediaStore(adjusted);
+                    final boolean ok = exportViaMediaStore(adjusted, format, mime, webp);
                     if (adjusted != src) {
                         adjusted.recycle();
                     }
@@ -799,10 +991,11 @@ public class EditorActivity extends Activity {
             // the system dialog is up, and base may be replaced or recycled.
             pendingExport = adjusted == src ? src.copy(Bitmap.Config.ARGB_8888, true) : adjusted;
             pendingExport.setHasAlpha(true);
+            pendingExportFormat = format;
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("image/png");
-            intent.putExtra(Intent.EXTRA_TITLE, exportName());
+            intent.setType(mime);
+            intent.putExtra(Intent.EXTRA_TITLE, exportName(webp));
             try {
                 startActivityForResult(intent, REQUEST_EXPORT);
             } catch (ActivityNotFoundException e) {
@@ -813,10 +1006,11 @@ public class EditorActivity extends Activity {
         }
     }
 
-    private boolean exportViaMediaStore(Bitmap bitmap) {
+    private boolean exportViaMediaStore(Bitmap bitmap, Bitmap.CompressFormat format,
+                                        String mime, boolean webp) {
         ContentValues values = new ContentValues();
-        values.put(MediaStore.Downloads.DISPLAY_NAME, exportName());
-        values.put(MediaStore.Downloads.MIME_TYPE, "image/png");
+        values.put(MediaStore.Downloads.DISPLAY_NAME, exportName(webp));
+        values.put(MediaStore.Downloads.MIME_TYPE, mime);
         values.put(MediaStore.Downloads.RELATIVE_PATH,
                 Environment.DIRECTORY_DOWNLOADS + "/14Widget");
         values.put(MediaStore.Downloads.IS_PENDING, 1);
@@ -831,7 +1025,7 @@ public class EditorActivity extends Activity {
                 return false;
             }
             try {
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
+                bitmap.compress(format, 100, out);
                 out.flush();
             } finally {
                 out.close();
@@ -854,6 +1048,7 @@ public class EditorActivity extends Activity {
 
     private void writePendingExport(final Uri uri) {
         final Bitmap bitmap = pendingExport;
+        final Bitmap.CompressFormat format = pendingExportFormat;
         pendingExport = null;
         if (bitmap == null) {
             return;
@@ -867,7 +1062,7 @@ public class EditorActivity extends Activity {
                     OutputStream out = getContentResolver().openOutputStream(uri);
                     if (out != null) {
                         try {
-                            ok = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
+                            ok = bitmap.compress(format, 100, out);
                             out.flush();
                         } finally {
                             out.close();

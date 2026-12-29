@@ -81,12 +81,12 @@ public class WidgetConfigureActivity extends Activity {
     }
 
     private void openPicker() {
-        // Storage Access Framework: browses Gallery / Photos / Downloads / Drive,
-        // filtered to formats that can actually carry transparency.
+        // Storage Access Framework: browses Gallery / Photos / Downloads / Drive.
+        // Any image format is allowed; opaque files (JPG, ...) can get an alpha
+        // channel in the editor.
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("image/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/png", "image/webp"});
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startActivityForResult(intent, REQUEST_PICK);

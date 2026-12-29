@@ -14,7 +14,8 @@ it is purely decorative.
 ## Features
 
 ### Widget
-- Any transparent PNG (or WebP) as a resizable home-screen widget.
+- Any image as a resizable home-screen widget: transparent PNG/WebP directly, or JPG and
+  other opaque formats made transparent with the editor's Alpha channel section.
 - Aspect ratio preserved at every size (`fitCenter`), alpha channel kept intact.
 - One private PNG copy per widget instance — survives reboots, source file deletion and
   moved files, with **no storage permissions**.
@@ -24,7 +25,13 @@ it is purely decorative.
 Long-pressing a placed widget and choosing **Edit** opens a full editor page (also
 reachable via the app's **Edit** button):
 
-- **Preview** — the PNG on a checkerboard so transparency is obvious.
+- **Preview** — the picture on a checkerboard so transparency is obvious.
+- **Alpha channel** (first section) — turn a JPG or any other opaque image into a
+  transparent one: pick **Luminance**, **Invert luminance**, **Red**, **Green** or **Blue**
+  as the new alpha channel (white = opaque, black = transparent; inverted for the opposite).
+  The visible pixels keep the **Image** colors by default, or become **Luminance** /
+  **Invert luminance** grayscale, or a flat color: **Black**, **White**, **Royal green**
+  (#136207) or any **Custom** color. Existing transparency is preserved (multiplied in).
 - **Adjust colors** — hue rotation (−180°…+180°), saturation (0…200 %) and invert.
   Sliders preview live; **Apply** bakes the change in.
 - **Replace a color** — swap one color for another (red → green, black → white, …) with
@@ -34,10 +41,12 @@ reachable via the app's **Edit** button):
   (two colors + angle). The alpha channel is preserved exactly: transparent areas stay
   transparent, soft edges stay soft.
 - **Undo / Reset** — a small undo stack plus reset to the originally loaded picture.
-- **Open…** — load a new PNG/WebP into the editor via the system file picker.
-- **Save to widget** — stores the result in the app's private space and repaints the
-  widget immediately.
-- **Export PNG** — exports the edited PNG to Downloads:
+- **Open…** — load any image (PNG, WebP, JPG, GIF, BMP, HEIC, …) into the editor via the
+  system file picker.
+- **Save to widget** — stores the result as a lossless PNG in the app's private space and
+  repaints the widget immediately.
+- **Export** — exports the edited picture as **PNG** or **WebP** (both lossless, alpha
+  kept) to Downloads:
   - Android 10+: written to `Downloads/14Widget/` via MediaStore (no permissions).
   - Android 5–9: the system "create document" dialog lets you save to Downloads or any
     folder (again, no permissions).
