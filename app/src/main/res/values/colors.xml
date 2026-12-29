@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Light palette (dark values live in values-night/colors.xml). -->
+<resources>
+    <!-- Surfaces -->
+    <color name="screen_bg">#FFF4F4FA</color>
+    <color name="surface">#FFFFFFFF</color>
+    <color name="surface_variant">#FFECECF6</color>
+    <color name="outline">#FFDFDFEC</color>
+    <color name="outline_strong">#FFC9C9DC</color>
+    <color name="hairline">#FFE8E8F2</color>
+
+    <!-- Text -->
+    <color name="on_surface">#FF171722</color>
+    <color name="on_surface_muted">#FF5F6076</color>
+
+    <!-- Brand -->
+    <color name="primary">#FF4F46E5</color>
+    <color name="primary_deep">#FF4338CA</color>
+    <color name="primary_soft">#FFE7E5FD</color>
+    <color name="on_primary">#FFFFFFFF</color>
+    <color name="on_primary_soft">#FF2E2887</color>
+    <color name="accent_cyan">#FF0E9BC0</color>
+
+    <!-- Buttons -->
+    <color name="btn_primary_start">#FF5D53EA</color>
+    <color name="btn_primary_end">#FF7C5CF5</color>
+    <color name="ripple_light">#33FFFFFF</color>
+    <color name="ripple_dark">#264F46E5</color>
+    <color name="btn_disabled_bg">#FFE7E7F1</color>
+    <color name="btn_disabled_text">#FF9B9BAF</color>
+    <color name="btn_on_hero_bg">#FFFFFFFF</color>
+    <color name="btn_on_hero_disabled_bg">#66FFFFFF</color>
+    <color name="btn_on_hero_disabled_text">#D9FFFFFF</color>
+
+    <!-- Hero -->
+    <color name="hero_start">#FF4B41E4</color>
+    <color name="hero_end">#FF7C4DF2</color>
+    <color name="hero_deco">#1FFFFFFF</color>
+    <color name="hero_deco2">#12FFFFFF</color>
+    <color name="on_hero">#FFFFFFFF</color>
+    <color name="on_hero_muted">#D9D5FF</color>
+
+    <!-- Controls -->
+    <color name="seek_track">#FFE1E1EF</color>
+    <color name="seek_start">#FF5D53EA</color>
+    <color name="seek_end">#FF8B5CF6</color>
+    <color name="value_pill_bg">#FFECEAFE</color>
+    <color name="value_pill_text">#FF4F46E5</color>
+    <color name="switch_track_on">#FF5D53EA</color>
+    <color name="switch_track_off">#FFCBCBDE</color>
+    <color name="switch_thumb">#FFFFFFFF</color>
+    <color name="checkbox_off_stroke">#FFB4B4CC</color>
+    <color name="checkbox_checked">#FF5D53EA</color>
+    <color name="thumb_tile">#FFF0F0F9</color>
+    <color name="swatch_border">#33000000</color>
+    <color name="placeholder">#FFA7A7BE</color>
+    <color name="chip_dim_bg">#D91A1A26</color>
+    <color name="chip_dim_text">#FFFFFFFF</color>
+    <color name="badge_bg">#FFE7E5FD</color>
+    <color name="badge_tint">#FF4F46E5</color>
+    <color name="preview_card_bg">#FFFFFFFF</color>
+    <color name="segment_checked_bg">#FFE7E5FD</color>
+    <color name="segment_checked_stroke">#FF4F46E5</color>
+    <color name="segment_bg">#FFF3F3FA</color>
+    <color name="segment_stroke">#FFDFDFEC</color>
+    <color name="swatch_default_bg">#FFF0F0F9</color>
+</resources>

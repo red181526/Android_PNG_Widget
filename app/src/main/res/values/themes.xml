@@ -2,7 +2,19 @@
 <resources>
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/screen_bg</item>
-        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorAccent">@color/primary</item>
+        <item name="android:colorControlActivated">@color/primary</item>
+        <item name="android:colorControlHighlight">@color/ripple_dark</item>
+        <item name="android:colorEdgeEffect">@color/primary</item>
+        <item name="android:statusBarColor">@color/screen_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:alertDialogTheme">@style/AppDialogTheme</item>
+    </style>
+
+    <style name="AppDialogTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/primary</item>
+        <item name="android:windowBackground">@drawable/dialog_surface</item>
     </style>
 
     <!-- Invisible host for the picker, so adding a widget never flashes a white screen. -->
@@ -13,8 +25,4 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:backgroundDimEnabled">false</item>
     </style>
-
-    <color name="screen_bg">#FFF7F7F9</color>
-    <color name="accent">#FF4F46E5</color>
-    <color name="card_bg">#FFFFFFFF</color>
 </resources>

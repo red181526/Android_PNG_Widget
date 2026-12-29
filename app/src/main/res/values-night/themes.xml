@@ -2,10 +2,17 @@
 <resources>
     <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/screen_bg</item>
-        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorAccent">@color/primary</item>
+        <item name="android:colorControlActivated">@color/primary</item>
+        <item name="android:colorControlHighlight">@color/ripple_dark</item>
+        <item name="android:colorEdgeEffect">@color/primary</item>
+        <item name="android:statusBarColor">@color/screen_bg</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:alertDialogTheme">@style/AppDialogTheme</item>
     </style>
 
-    <color name="screen_bg">#FF121216</color>
-    <color name="accent">#FF8B85FF</color>
-    <color name="card_bg">#FF1E1E24</color>
+    <style name="AppDialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/primary</item>
+        <item name="android:windowBackground">@drawable/dialog_surface</item>
+    </style>
 </resources>

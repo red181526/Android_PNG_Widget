@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/btn_radius" />
+            <solid android:color="@color/btn_on_hero_disabled_bg" />
+        </shape>
+    </item>
+    <item>
+        <ripple android:color="@color/ripple_dark">
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="@dimen/btn_radius" />
+                    <solid android:color="@color/btn_on_hero_bg" />
+                </shape>
+            </item>
+        </ripple>
+    </item>
+</selector>

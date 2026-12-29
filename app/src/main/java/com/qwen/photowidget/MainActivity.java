@@ -7,8 +7,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.os.Build;
 import android.os.Bundle;
-import android.util.TypedValue;
-import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Button;
 import android.widget.ImageView;
@@ -25,6 +24,8 @@ public class MainActivity extends Activity {
 
     private LinearLayout widgetList;
     private TextView emptyLabel;
+    private View emptyCard;
+    private TextView countLabel;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -33,6 +34,8 @@ public class MainActivity extends Activity {
 
         widgetList = findViewById(R.id.widget_list);
         emptyLabel = findViewById(R.id.txt_empty);
+        emptyCard = findViewById(R.id.empty_card);
+        countLabel = findViewById(R.id.txt_count);
 
         Button add = findViewById(R.id.btn_add);
         final AppWidgetManager manager = AppWidgetManager.getInstance(this);
@@ -66,24 +69,21 @@ public class MainActivity extends Activity {
         widgetList.removeAllViews();
         AppWidgetManager manager = AppWidgetManager.getInstance(this);
         int[] ids = manager.getAppWidgetIds(new ComponentName(this, PngWidgetProvider.class));
-        emptyLabel.setVisibility(ids.length == 0 ? View.VISIBLE : View.GONE);
+        boolean empty = ids.length == 0;
 
-        int pad = dp(12);
+        emptyLabel.setVisibility(empty ? View.VISIBLE : View.GONE);
+        emptyCard.setVisibility(empty ? View.VISIBLE : View.GONE);
+        countLabel.setText(String.valueOf(ids.length));
+
+        LayoutInflater inflater = LayoutInflater.from(this);
+        int box = dp(46);
         for (final int id : ids) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(pad, pad, pad, pad);
+            View row = inflater.inflate(R.layout.item_widget_row, widgetList, false);
 
-            ImageView thumb = new ImageView(this);
-            int size = dp(56);
-            LinearLayout.LayoutParams thumbParams = new LinearLayout.LayoutParams(size, size);
-            thumbParams.rightMargin = dp(14);
-            thumb.setLayoutParams(thumbParams);
-            thumb.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            ImageView thumb = row.findViewById(R.id.row_thumb);
             Bitmap stored = WidgetStore.load(this, id);
             if (stored != null) {
-                Bitmap small = WidgetRenderer.scaleToFit(stored, size, size);
+                Bitmap small = WidgetRenderer.scaleToFit(stored, box, box);
                 thumb.setImageBitmap(small);
                 if (small != stored) {
                     stored.recycle();
@@ -91,27 +91,20 @@ public class MainActivity extends Activity {
             } else {
                 thumb.setImageResource(R.drawable.widget_placeholder);
             }
-            row.addView(thumb);
 
-            TextView label = new TextView(this);
-            LinearLayout.LayoutParams labelParams =
-                    new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            label.setLayoutParams(labelParams);
-            label.setText(getString(R.string.widget_instance, id));
-            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-            row.addView(label);
+            ((TextView) row.findViewById(R.id.row_title))
+                    .setText(getString(R.string.widget_instance, id));
 
-            Button change = new Button(this);
-            change.setText(R.string.edit_image);
-            change.setOnClickListener(new View.OnClickListener() {
+            View.OnClickListener open = new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     Intent intent = new Intent(MainActivity.this, EditorActivity.class);
                     intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
                     startActivity(intent);
                 }
-            });
-            row.addView(change);
+            };
+            row.setOnClickListener(open);
+            row.findViewById(R.id.row_edit).setOnClickListener(open);
 
             widgetList.addView(row);
         }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="screen_pad_h">20dp</dimen>
+    <dimen name="card_pad">18dp</dimen>
+    <dimen name="card_radius">22dp</dimen>
+    <dimen name="btn_radius">14dp</dimen>
+    <dimen name="btn_height">52dp</dimen>
+    <dimen name="btn_height_small">46dp</dimen>
+</resources>

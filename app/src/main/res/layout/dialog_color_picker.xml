@@ -3,64 +3,64 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingLeft="24dp"
-    android:paddingRight="24dp"
+    android:paddingLeft="22dp"
     android:paddingTop="16dp"
-    android:paddingBottom="8dp">
+    android:paddingRight="22dp"
+    android:paddingBottom="4dp">
 
     <View
         android:id="@+id/color_preview"
         android:layout_width="match_parent"
-        android:layout_height="44dp" />
+        android:layout_height="54dp"
+        android:background="@drawable/bg_dialog_preview" />
 
     <TextView
         android:id="@+id/color_hex"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="10dp"
+        android:fontFamily="monospace"
         android:gravity="center"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="14sp"
-        android:typeface="monospace" />
+        android:text="#FFFFFF"
+        android:textColor="@color/on_surface"
+        android:textSize="16sp"
+        android:textStyle="bold" />
 
-    <TextView
+    <!-- Quick palette, filled in from code with evenly spaced tiles. -->
+    <LinearLayout
+        android:id="@+id/preset_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:text="@string/hue"
-        android:textColor="?android:attr/textColorSecondary"
-        android:textSize="13sp" />
+        android:layout_marginTop="14dp"
+        android:orientation="horizontal" />
+
+    <TextView
+        style="@style/Text.Label"
+        android:layout_marginTop="18dp"
+        android:text="@string/hue" />
 
     <SeekBar
         android:id="@+id/seek_h"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        style="@style/Slider"
         android:max="360" />
 
     <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/saturation"
-        android:textColor="?android:attr/textColorSecondary"
-        android:textSize="13sp" />
+        style="@style/Text.Label"
+        android:layout_marginTop="8dp"
+        android:text="@string/saturation" />
 
     <SeekBar
         android:id="@+id/seek_s"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        style="@style/Slider"
         android:max="100" />
 
     <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/brightness"
-        android:textColor="?android:attr/textColorSecondary"
-        android:textSize="13sp" />
+        style="@style/Text.Label"
+        android:layout_marginTop="8dp"
+        android:text="@string/brightness" />
 
     <SeekBar
         android:id="@+id/seek_v"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        style="@style/Slider"
         android:max="100" />
-
 </LinearLayout>

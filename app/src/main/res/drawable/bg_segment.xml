@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true">
+        <ripple android:color="@color/ripple_dark">
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="13dp" />
+                    <solid android:color="@color/segment_checked_bg" />
+                    <stroke android:width="1.5dp" android:color="@color/segment_checked_stroke" />
+                </shape>
+            </item>
+        </ripple>
+    </item>
+    <item>
+        <ripple android:color="@color/ripple_dark">
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="13dp" />
+                    <solid android:color="@color/segment_bg" />
+                    <stroke android:width="1.5dp" android:color="@color/segment_stroke" />
+                </shape>
+            </item>
+        </ripple>
+    </item>
+</selector>

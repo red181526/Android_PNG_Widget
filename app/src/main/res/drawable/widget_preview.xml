@@ -4,10 +4,32 @@
     android:height="120dp"
     android:viewportWidth="100"
     android:viewportHeight="100">
+
+    <!-- rounded photo tile -->
     <path
-        android:fillColor="#FFFFB020"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="3"
-        android:strokeLineJoin="round"
-        android:pathData="M50,6 L61.17,34.63 L91.85,36.4 L68.07,55.87 L75.86,85.6 L50,69 L24.14,85.6 L31.93,55.87 L8.15,36.4 L38.83,34.63 Z" />
+        android:fillColor="#FF5B52EA"
+        android:pathData="M26,6 H74 A20,20 0 0 1 94,26 V74 A20,20 0 0 1 74,94 H26 A20,20 0 0 1 6,74 V26 A20,20 0 0 1 26,6 Z" />
+    <!-- soft glow -->
+    <path
+        android:fillColor="#22FFFFFF"
+        android:pathData="M14,28 a18,18 0 1 0 36,0 a18,18 0 1 0 -36,0 Z" />
+    <!-- sun -->
+    <path
+        android:fillColor="#FFFFD166"
+        android:pathData="M56,32 a10,10 0 1 0 20,0 a10,10 0 1 0 -20,0 Z" />
+    <!-- back mountain -->
+    <path
+        android:fillColor="#FFB9C2FC"
+        android:pathData="M14,82 L40,48 L56,65 L68,52 L88,82 Z" />
+    <!-- front mountain -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M30,86 L52,62 L66,76 L72,70 L86,86 Z" />
+    <!-- sparkles -->
+    <path
+        android:fillColor="#80FFFFFF"
+        android:pathData="M22,54 a2.4,2.4 0 1 0 4.8,0 a2.4,2.4 0 1 0 -4.8,0 Z" />
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M76,44 a1.8,1.8 0 1 0 3.6,0 a1.8,1.8 0 1 0 -3.6,0 Z" />
 </vector>

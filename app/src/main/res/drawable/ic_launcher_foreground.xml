@@ -4,14 +4,19 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:pathData="M36,34 H72 A6,6 0 0 1 78,40 V68 A6,6 0 0 1 72,74 H36 A6,6 0 0 1 30,68 V40 A6,6 0 0 1 36,34 Z"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4.5" />
+
+    <!-- white photo card -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M38.5,46 a4.5,4.5 0 1 0 9,0 a4.5,4.5 0 1 0 -9,0 Z" />
+        android:pathData="M42,31 H66 A11,11 0 0 1 77,42 V66 A11,11 0 0 1 66,77 H42 A11,11 0 0 1 31,66 V42 A11,11 0 0 1 42,31 Z" />
+
+    <!-- sun -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M33,69 L45,55 L54,64.5 L61,57.5 L75,69 Z" />
+        android:fillColor="#FF5B52EA"
+        android:pathData="M57.7,44 a4.8,4.8 0 1 0 9.6,0 a4.8,4.8 0 1 0 -9.6,0 Z" />
+
+    <!-- mountains -->
+    <path
+        android:fillColor="#FF5B52EA"
+        android:pathData="M36,67 L46.5,53 L53.5,60.5 L58.5,55.5 L71,67 Z" />
 </vector>

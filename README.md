@@ -4,7 +4,9 @@ Put any transparent PNG straight on your Android home screen — and recolor it 
 leaving the launcher.
 
 14Widget is a tiny, dependency-free Android app (framework APIs only, no AndroidX in the
-app itself) that shows a picture as a home-screen widget. The picture is never cropped or
+app itself) that shows a picture as a home-screen widget. Its Material-style light/dark UI
+(cards, ripples, sliders, switches, rounded dialogs) is hand-built from framework drawables,
+and it ships with a proper adaptive launcher icon. The picture is never cropped or
 stretched: it scales to the largest size that fits the widget box, keeps its own aspect
 ratio, and everything left over stays fully transparent. Tapping the widget does nothing;
 it is purely decorative.
@@ -32,10 +34,10 @@ reachable via the app's **Edit** button):
   (two colors + angle). The alpha channel is preserved exactly: transparent areas stay
   transparent, soft edges stay soft.
 - **Undo / Reset** — a small undo stack plus reset to the originally loaded picture.
-- **Open file…** — load a new PNG/WebP into the editor via the system file picker.
+- **Open…** — load a new PNG/WebP into the editor via the system file picker.
 - **Save to widget** — stores the result in the app's private space and repaints the
   widget immediately.
-- **Save to Downloads** — exports the edited PNG:
+- **Export PNG** — exports the edited PNG to Downloads:
   - Android 10+: written to `Downloads/14Widget/` via MediaStore (no permissions).
   - Android 5–9: the system "create document" dialog lets you save to Downloads or any
     folder (again, no permissions).
@@ -52,11 +54,12 @@ reachable via the app's **Edit** button):
 # point ANDROID_HOME at your SDK (or create local.properties with sdk.dir=...)
 export ANDROID_HOME=/path/to/android-sdk
 
-gradle assembleDebug          # APK: app/build/outputs/apk/debug/app-debug.apk
-gradle testDebugUnitTest      # JVM tests (Robolectric): widget + editor behavior
+./gradlew assembleDebug          # APK: app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest      # JVM tests (Robolectric): widget + editor behavior
 ```
 
-Or open the project in Android Studio and press Run.
+Or open the project in Android Studio and press Run. A Gradle wrapper (`./gradlew`) is included,
+so a plain JDK 17 + Android SDK install is enough.
 
 ## How to use
 

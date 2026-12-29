@@ -9,6 +9,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorMatrixColorFilter;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Shader;
@@ -22,7 +23,6 @@ import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
@@ -75,7 +75,8 @@ public class EditorActivity extends Activity {
     private ProgressBar progress;
     private SeekBar hueBar, satBar, toleranceBar, angleBar;
     private TextView hueValue, satValue, toleranceValue, angleValue;
-    private CheckBox invertCheck, pickCheck;
+    private CompoundButton invertCheck, pickCheck;
+    private TextView dimsLabel;
     private RadioGroup fillMode;
     private Button fromSwatch, toSwatch, fillASwatch, fillBSwatch;
     private Button undoBtn, resetBtn, applyAdjustBtn, resetAdjustBtn,
@@ -88,9 +89,17 @@ public class EditorActivity extends Activity {
 
         appWidgetId = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,
                 AppWidgetManager.INVALID_APPWIDGET_ID);
-        ((TextView) findViewById(R.id.editor_title)).setText(
-                getString(R.string.editor_title) + " · " + getString(R.string.widget_instance, appWidgetId));
+        ((TextView) findViewById(R.id.editor_title)).setText(R.string.editor_title);
+        ((TextView) findViewById(R.id.editor_subtitle)).setText(
+                getString(R.string.widget_instance, appWidgetId));
+        findViewById(R.id.btn_back).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
 
+        dimsLabel = findViewById(R.id.editor_dims);
         preview = findViewById(R.id.editor_preview);
         emptyLabel = findViewById(R.id.editor_empty);
         progress = findViewById(R.id.editor_progress);
@@ -255,7 +264,9 @@ public class EditorActivity extends Activity {
             public void onCheckedChanged(RadioGroup group, int checkedId) {
                 boolean gradient = isGradientMode();
                 fillBSwatch.setEnabled(gradient);
+                fillBSwatch.setAlpha(gradient ? 1f : 0.45f);
                 angleBar.setEnabled(gradient);
+                angleBar.setAlpha(gradient ? 1f : 0.45f);
             }
         });
 
@@ -365,7 +376,9 @@ public class EditorActivity extends Activity {
 
         updateSwatches();
         fillBSwatch.setEnabled(isGradientMode());
+        fillBSwatch.setAlpha(isGradientMode() ? 1f : 0.45f);
         angleBar.setEnabled(isGradientMode());
+        angleBar.setAlpha(isGradientMode() ? 1f : 0.45f);
         toleranceValue.setText(String.valueOf(toleranceBar.getProgress()));
         angleValue.setText(angleBar.getProgress() + "°");
     }
@@ -424,6 +437,12 @@ public class EditorActivity extends Activity {
     private void updatePreview() {
         preview.setImageBitmap(base);
         emptyLabel.setVisibility(base == null ? View.VISIBLE : View.GONE);
+        if (base != null) {
+            dimsLabel.setText(base.getWidth() + " × " + base.getHeight());
+            dimsLabel.setVisibility(View.VISIBLE);
+        } else {
+            dimsLabel.setVisibility(View.GONE);
+        }
         applyPreviewFilter();
         updateButtons();
     }
@@ -435,8 +454,15 @@ public class EditorActivity extends Activity {
         styleSwatch(fillBSwatch, fillB, getString(R.string.color_b));
     }
 
-    private static void styleSwatch(Button button, int color, String label) {
-        button.setBackgroundColor(color);
+    private void styleSwatch(Button button, int color, String label) {
+        float density = getResources().getDisplayMetrics().density;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(16f * density);
+        bg.setColor(color);
+        bg.setStroke(Math.max(1, Math.round(density)),
+                getResources().getColor(R.color.swatch_border));
+        button.setBackground(bg);
         button.setText(label + "  #" + String.format(Locale.US, "%06X", 0xFFFFFF & color));
         float luminance = (0.299f * Color.red(color) + 0.587f * Color.green(color)
                 + 0.114f * Color.blue(color)) / 255f;
