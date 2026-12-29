@@ -217,6 +217,25 @@ final class PngEditor {
         return bitmapFromPixels(pixels, width, height);
     }
 
+    /**
+     * Crops to the rectangle [left,top)..[right,bottom) in source pixels. The rectangle is
+     * clamped to the image and kept at least 1x1. Returns a NEW bitmap; every alpha value is
+     * preserved exactly and the source is untouched.
+     */
+    static Bitmap crop(Bitmap source, int left, int top, int right, int bottom) {
+        int width = source.getWidth();
+        int height = source.getHeight();
+        left = Math.max(0, Math.min(left, width - 1));
+        top = Math.max(0, Math.min(top, height - 1));
+        right = Math.max(left + 1, Math.min(right, width));
+        bottom = Math.max(top + 1, Math.min(bottom, height));
+        int cropWidth = right - left;
+        int cropHeight = bottom - top;
+        int[] pixels = new int[cropWidth * cropHeight];
+        source.getPixels(pixels, 0, cropWidth, left, top, cropWidth, cropHeight);
+        return bitmapFromPixels(pixels, cropWidth, cropHeight);
+    }
+
     private static Bitmap bitmapFromPixels(int[] pixels, int width, int height) {
         Bitmap out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         // Straight (non-premultiplied) alpha: the fill/replace ops write an independent

@@ -27,6 +27,15 @@
     <string name="tab_adjust">Adjust</string>
     <string name="tab_replace">Replace</string>
     <string name="tab_fill">Fill</string>
+    <string name="tab_crop">Crop</string>
+    <string name="crop_hint">Drag the corners or edges on the picture to crop.</string>
+    <string name="crop_free">Free</string>
+    <string name="crop_square">1:1</string>
+    <string name="crop_4_3">4:3</string>
+    <string name="crop_16_9">16:9</string>
+    <string name="crop_output">Crop size</string>
+    <string name="reset_crop">Reset crop</string>
+    <string name="apply_crop">Apply crop</string>
     <string name="editor_title">Edit PNG</string>
     <string name="editor_no_image">No picture yet. Use “Open file…” to pick a PNG, JPG or WebP.</string>
     <string name="section_alpha">Alpha channel</string>

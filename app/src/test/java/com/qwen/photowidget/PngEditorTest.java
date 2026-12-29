@@ -229,4 +229,47 @@ public class PngEditorTest {
         assertTrue("existing transparency must survive: " + Integer.toHexString(out.getPixel(0, 0)),
                 Math.abs(Color.alpha(out.getPixel(0, 0)) - 0x80) <= 1);
     }
+
+    @Test
+    public void crop_keepsRegion_andSourceUntouched() {
+        Bitmap bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+        for (int y = 0; y < 4; y++) {
+            for (int x = 0; x < 4; x++) {
+                bitmap.setPixel(x, y, Color.rgb(x * 60, y * 60, 128));
+            }
+        }
+        Bitmap out = PngEditor.crop(bitmap, 1, 1, 3, 3);
+        assertEquals(2, out.getWidth());
+        assertEquals(2, out.getHeight());
+        assertEquals(bitmap.getPixel(1, 1), out.getPixel(0, 0));
+        assertEquals(bitmap.getPixel(2, 2), out.getPixel(1, 1));
+        assertEquals("source untouched", 4, bitmap.getWidth());
+        assertEquals(Color.rgb(60, 60, 128), bitmap.getPixel(1, 1));
+    }
+
+    @Test
+    public void crop_preservesAlpha() {
+        Bitmap bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+        bitmap.setPixel(0, 0, 0x80FF0000);
+        bitmap.setPixel(1, 0, Color.TRANSPARENT);
+        bitmap.setPixel(0, 1, Color.BLUE);
+        bitmap.setPixel(1, 1, Color.WHITE);
+        Bitmap out = PngEditor.crop(bitmap, 0, 0, 2, 1); // top row only
+        assertEquals(2, out.getWidth());
+        assertEquals(1, out.getHeight());
+        assertEquals(0x80, Color.alpha(out.getPixel(0, 0)));
+        assertEquals(0, Color.alpha(out.getPixel(1, 0)));
+    }
+
+    @Test
+    public void crop_clampsOutOfBounds_andKeepsAtLeastOnePixel() {
+        Bitmap bitmap = Bitmap.createBitmap(3, 3, Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(Color.RED);
+        Bitmap full = PngEditor.crop(bitmap, -5, -5, 100, 100);
+        assertEquals(3, full.getWidth());
+        assertEquals(3, full.getHeight());
+        Bitmap tiny = PngEditor.crop(bitmap, 2, 2, 2, 2);
+        assertEquals(1, tiny.getWidth());
+        assertEquals(1, tiny.getHeight());
+    }
 }

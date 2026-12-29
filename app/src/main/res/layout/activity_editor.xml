@@ -97,6 +97,12 @@
                     android:contentDescription="@string/widget_image_desc"
                     android:scaleType="fitCenter" />
 
+                <com.qwen.photowidget.CropOverlayView
+                    android:id="@+id/crop_overlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+
                 <TextView
                     android:id="@+id/editor_empty"
                     android:layout_width="match_parent"
@@ -149,7 +155,7 @@
                 android:id="@+id/radio_tab_adjust"
                 style="@style/Tab"
                 android:layout_width="0dp"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:text="@string/tab_adjust" />
 
@@ -157,7 +163,7 @@
                 android:id="@+id/radio_tab_replace"
                 style="@style/Tab"
                 android:layout_width="0dp"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:text="@string/tab_replace" />
 
@@ -165,9 +171,17 @@
                 android:id="@+id/radio_tab_fill"
                 style="@style/Tab"
                 android:layout_width="0dp"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:text="@string/tab_fill" />
+
+            <RadioButton
+                android:id="@+id/radio_tab_crop"
+                style="@style/Tab"
+                android:layout_width="0dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="@string/tab_crop" />
         </RadioGroup>
 
         <!-- ==================== Tab pages (one visible) ==================== -->
@@ -592,6 +606,101 @@
                     android:layout_width="match_parent"
                     android:layout_marginTop="10dp"
                     android:text="@string/apply_fill" />
+            </LinearLayout>
+
+            <!-- Crop -->
+            <LinearLayout
+                android:id="@+id/page_crop"
+                style="@style/Card"
+                android:padding="12dp"
+                android:visibility="gone">
+
+                <TextView
+                    style="@style/Text.Caption"
+                    android:text="@string/crop_hint" />
+
+                <RadioGroup
+                    android:id="@+id/crop_aspect"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/radio_crop_free"
+                        style="@style/Segment"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:checked="true"
+                        android:text="@string/crop_free" />
+
+                    <RadioButton
+                        android:id="@+id/radio_crop_square"
+                        style="@style/Segment"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/crop_square" />
+
+                    <RadioButton
+                        android:id="@+id/radio_crop_4_3"
+                        style="@style/Segment"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/crop_4_3" />
+
+                    <RadioButton
+                        android:id="@+id/radio_crop_16_9"
+                        style="@style/Segment"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/crop_16_9" />
+                </RadioGroup>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Text.Label"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:text="@string/crop_output" />
+
+                    <TextView
+                        android:id="@+id/val_crop"
+                        style="@style/ValuePill"
+                        android:text="—" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_reset_crop"
+                        style="@style/Btn.Ghost.Small"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:text="@string/reset_crop" />
+
+                    <Button
+                        android:id="@+id/btn_apply_crop"
+                        style="@style/Btn.Primary.Small"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="@string/apply_crop" />
+                </LinearLayout>
             </LinearLayout>
         </FrameLayout>
 

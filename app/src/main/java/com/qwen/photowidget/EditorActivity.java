@@ -14,6 +14,7 @@ import android.graphics.ColorMatrixColorFilter;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
 import android.net.Uri;
@@ -89,7 +90,11 @@ public class EditorActivity extends Activity {
     private TextView dimsLabel;
     private RadioGroup fillMode;
     private RadioGroup editorTabs;
-    private View pageAlpha, pageAdjust, pageReplace, pageFill;
+    private View pageAlpha, pageAdjust, pageReplace, pageFill, pageCrop;
+    private CropOverlayView cropOverlay;
+    private RadioGroup cropAspect;
+    private TextView cropValue;
+    private Button applyCropBtn, resetCropBtn;
     private RadioGroup alphaPrimary, alphaChannels, visibleModeGroup;
     private Button alphaBlackSwatch, alphaWhiteSwatch, alphaRoyalSwatch, alphaCustomSwatch;
     private Button fromSwatch, toSwatch, fillASwatch, fillBSwatch;
@@ -133,6 +138,7 @@ public class EditorActivity extends Activity {
         pageAdjust = findViewById(R.id.page_adjust);
         pageReplace = findViewById(R.id.page_replace);
         pageFill = findViewById(R.id.page_fill);
+        pageCrop = findViewById(R.id.page_crop);
         alphaPrimary = findViewById(R.id.alpha_source_primary);
         alphaChannels = findViewById(R.id.alpha_source_channels);
         visibleModeGroup = findViewById(R.id.visible_mode);
@@ -154,6 +160,12 @@ public class EditorActivity extends Activity {
         openBtn = findViewById(R.id.btn_open);
         saveBtn = findViewById(R.id.btn_save);
         exportBtn = findViewById(R.id.btn_export);
+        cropOverlay = findViewById(R.id.crop_overlay);
+        cropAspect = findViewById(R.id.crop_aspect);
+        cropValue = findViewById(R.id.val_crop);
+        applyCropBtn = findViewById(R.id.btn_apply_crop);
+        resetCropBtn = findViewById(R.id.btn_reset_crop);
+        cropOverlay.bind(preview, cropChanged);
 
         findViewById(R.id.preview_frame).setBackground(checkerboard());
         wireControls();
@@ -291,6 +303,48 @@ public class EditorActivity extends Activity {
             @Override
             public void onCheckedChanged(RadioGroup group, int checkedId) {
                 showTabPage(checkedId);
+            }
+        });
+
+        cropAspect.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                float ratio = 0f;
+                if (checkedId == R.id.radio_crop_square) {
+                    ratio = 1f;
+                } else if (checkedId == R.id.radio_crop_4_3) {
+                    ratio = 4f / 3f;
+                } else if (checkedId == R.id.radio_crop_16_9) {
+                    ratio = 16f / 9f;
+                }
+                cropOverlay.setAspectRatio(ratio);
+            }
+        });
+        resetCropBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                cropAspect.check(R.id.radio_crop_free);
+                cropOverlay.resetCrop();
+            }
+        });
+        applyCropBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final Bitmap src = base;
+                if (src == null) {
+                    return;
+                }
+                RectF f = cropOverlay.getCropFraction();
+                final int left = Math.round(f.left * src.getWidth());
+                final int top = Math.round(f.top * src.getHeight());
+                final int right = Math.round(f.right * src.getWidth());
+                final int bottom = Math.round(f.bottom * src.getHeight());
+                runBitmapOp(new BitmapOp() {
+                    @Override
+                    public Bitmap run() {
+                        return PngEditor.crop(src, left, top, right, bottom);
+                    }
+                }, COMMIT);
             }
         });
 
@@ -507,6 +561,35 @@ public class EditorActivity extends Activity {
         pageAdjust.setVisibility(checkedId == R.id.radio_tab_adjust ? View.VISIBLE : View.GONE);
         pageReplace.setVisibility(checkedId == R.id.radio_tab_replace ? View.VISIBLE : View.GONE);
         pageFill.setVisibility(checkedId == R.id.radio_tab_fill ? View.VISIBLE : View.GONE);
+        boolean crop = checkedId == R.id.radio_tab_crop;
+        pageCrop.setVisibility(crop ? View.VISIBLE : View.GONE);
+        cropOverlay.setVisibility(crop && base != null ? View.VISIBLE : View.GONE);
+        if (crop) {
+            // Start each crop session from the whole picture, free-form.
+            cropAspect.check(R.id.radio_crop_free);
+            cropOverlay.resetCrop();
+            updateCropInfo();
+        }
+    }
+
+    private final CropOverlayView.OnCropChanged cropChanged = new CropOverlayView.OnCropChanged() {
+        @Override
+        public void onCropChanged() {
+            updateCropInfo();
+            updateButtons();
+        }
+    };
+
+    /** Live "W × H" of the crop output, in source pixels. */
+    private void updateCropInfo() {
+        if (base == null) {
+            cropValue.setText("—");
+            return;
+        }
+        RectF f = cropOverlay.getCropFraction();
+        int w = Math.max(1, Math.round((f.right - f.left) * base.getWidth()));
+        int h = Math.max(1, Math.round((f.bottom - f.top) * base.getHeight()));
+        cropValue.setText(w + " × " + h);
     }
 
     private float hue() {
@@ -593,6 +676,10 @@ public class EditorActivity extends Activity {
             dimsLabel.setVisibility(View.VISIBLE);
         } else {
             dimsLabel.setVisibility(View.GONE);
+        }
+        if (editorTabs.getCheckedRadioButtonId() == R.id.radio_tab_crop) {
+            cropOverlay.setVisibility(base == null ? View.GONE : View.VISIBLE);
+            cropOverlay.resetCrop();
         }
         applyPreviewFilter();
         updateButtons();
@@ -749,6 +836,9 @@ public class EditorActivity extends Activity {
         applyReplaceBtn.setEnabled(!busy && hasImage);
         applyFillBtn.setEnabled(!busy && hasImage);
         applyAlphaBtn.setEnabled(!busy && hasImage);
+        boolean cropReady = hasImage && !cropOverlay.isFullImage();
+        applyCropBtn.setEnabled(!busy && cropReady);
+        resetCropBtn.setEnabled(!busy && cropReady);
         openBtn.setEnabled(!busy);
         saveBtn.setEnabled(!busy && hasImage && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID);
         exportBtn.setEnabled(!busy && hasImage);

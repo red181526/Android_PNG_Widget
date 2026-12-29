@@ -196,8 +196,10 @@ public class WidgetTest {
                 Robolectric.buildActivity(WidgetConfigureActivity.class, launch).setup();
 
         Intent picker = shadowOf(controller.get()).getNextStartedActivityForResult().intent;
-        assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.getAction());
-        assertTrue(picker.hasCategory(Intent.CATEGORY_OPENABLE));
+        assertEquals("must open the gallery, not the file browser",
+                Intent.ACTION_PICK, picker.getAction());
+        assertEquals("picker must target the images MediaStore (the gallery)",
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI, picker.getData());
         assertEquals("picker must accept any image, including JPG", "image/*", picker.getType());
         assertNull("no format restriction: opaque files get an alpha channel in the editor",
                 picker.getStringArrayExtra(Intent.EXTRA_MIME_TYPES));
@@ -395,6 +397,48 @@ public class WidgetTest {
         assertTrue("preview must stay visible on a tall phone (got " + previewH + "px)", previewH > 0);
         assertTrue("tallest tab (alpha) must fit without scrolling, preview >= 100dp (preview "
                 + previewH + "px, alpha page " + alphaPageH + "px)", previewH >= 100 * dm.density);
+    }
+
+    @Test
+    public void editorCrop_appliesRegion_andUpdatesWidget() throws Exception {
+        int id = shadowManager.createWidget(PngWidgetProvider.class, R.layout.widget_image);
+        WidgetStore.save(context, id, transparentPicture(120, 80));
+        Intent launch = new Intent(context, EditorActivity.class)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        ActivityController<EditorActivity> controller =
+                Robolectric.buildActivity(EditorActivity.class, launch).setup();
+        EditorActivity editor = controller.get();
+
+        editor.findViewById(R.id.radio_tab_crop).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        CropOverlayView overlay = editor.findViewById(R.id.crop_overlay);
+        assertEquals("crop overlay must show on the crop tab", View.VISIBLE, overlay.getVisibility());
+        assertFalse("nothing to crop yet", editor.findViewById(R.id.btn_apply_crop).isEnabled());
+
+        overlay.setCropFraction(0f, 0f, 0.5f, 1f); // keep the left half
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue("a non-full crop enables Apply", editor.findViewById(R.id.btn_apply_crop).isEnabled());
+
+        editor.findViewById(R.id.btn_apply_crop).performClick();
+        View undo = editor.findViewById(R.id.btn_undo);
+        for (int i = 0; i < 400 && !undo.isEnabled(); i++) {
+            shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(10);
+        }
+        assertTrue("crop must commit and enable undo", undo.isEnabled());
+
+        View save = editor.findViewById(R.id.btn_save);
+        save.performClick();
+        for (int i = 0; i < 400 && !save.isEnabled(); i++) {
+            shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(10);
+        }
+        shadowOf(Looper.getMainLooper()).idle();
+
+        Bitmap stored = WidgetStore.load(context, id);
+        assertNotNull(stored);
+        assertEquals("crop must halve the width", 60, stored.getWidth());
+        assertEquals("crop must keep the height", 80, stored.getHeight());
     }
 
     @Test
